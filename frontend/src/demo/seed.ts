@@ -1,6 +1,7 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
 import { buildAgents, planTickets, uid } from "../lib/plan";
 import type { Project } from "../lib/types";
+import { demoMessages } from "./customer";
 
 // Every markdown file in bistro-wien/ becomes a note; its title is the first "# " heading.
 const NOTES = import.meta.glob<string>("./bistro-wien/*.md", { query: "?raw", import: "default", eager: true });
@@ -88,17 +89,7 @@ export function demoProject(): Project {
       { id: uid(), at: now - 1000 * 60 * 40, who: be.name, text: `${be.name} → ${qa.name}: ${tickets[1].key} übergeben`, kind: "agent", from: be.id, to: qa.id },
       { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
-    customer: [
-      {
-        id: uid(),
-        from: "Frau Huber",
-        at: now - 1000 * 60 * 25,
-        text: "Können Gäste bei der Reservierung auch gleich ein Menü vorbestellen? Wäre super für Weihnachtsfeiern.",
-        draft:
-          "Liebe Frau Huber,\n\ndanke für die Idee! Eine Menü-Vorbestellung ist im aktuellen Angebot nicht enthalten. Wir schätzen den Aufwand auf 2 PT (1.800 € netto) und können sie nach dem Go-live umsetzen.\n\nViele Grüße\nIhr Ensemble-Team",
-        impact: "Nicht im Angebot v1 · +2 PT · +1.800 € · betrifft Widget und Admin-Ansicht",
-      },
-    ],
+    customer: demoMessages(),
   };
 }
 

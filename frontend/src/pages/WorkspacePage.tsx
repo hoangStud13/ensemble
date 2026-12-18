@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/icons";
 import { Topbar } from "../components/Topbar";
@@ -27,6 +28,10 @@ const TABS: { id: string; label: string; icon: IconName; View: (props: TabProps)
 export function WorkspacePage({ projectId, tab }: { projectId: string; tab: string }) {
   const { projects, updateProject, user } = useStore();
   const project = projects.find((p) => p.id === projectId);
+  const activeTab = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    activeTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [projectId, tab]);
 
   if (!project) {
     return (
@@ -42,7 +47,7 @@ export function WorkspacePage({ projectId, tab }: { projectId: string; tab: stri
 
   const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
   const openQuestions = project.questions.filter((q) => !q.answer).length;
-  const pendingDrafts = project.customer.filter((m) => m.draft && !m.sentAt).length;
+  const pendingDrafts = project.customer.filter((m) => m.draft && !m.sentAt && !m.review).length;
 
   return (
     <div className="page">
@@ -50,7 +55,13 @@ export function WorkspacePage({ projectId, tab }: { projectId: string; tab: stri
         <span className="topbar__project">{project.name}</span>
         <nav className="tabs">
           {TABS.map((t) => (
-            <a key={t.id} href={`#/p/${project.id}/${t.id}`} className={`tab ${t.id === active.id ? "tab--active" : ""}`}>
+            <a
+              key={t.id}
+              ref={t.id === active.id ? activeTab : undefined}
+              aria-current={t.id === active.id ? "page" : undefined}
+              href={`#/p/${project.id}/${t.id}`}
+              className={`tab ${t.id === active.id ? "tab--active" : ""}`}
+            >
               <Icon name={t.icon} size={16} />
               {t.label}
               {t.id === "board" && openQuestions > 0 && <span className="tab__count">{openQuestions}</span>}
