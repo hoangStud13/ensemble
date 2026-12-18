@@ -189,13 +189,13 @@ describe("createAiClient", () => {
 
   it("falls back to Claude with Anthropic credentials", () => {
     process.env.ANTHROPIC_API_KEY = "a";
-    assert.equal(createAiClient()?.label, "Claude (claude-opus-5-5)");
+    assert.equal(createAiClient()?.label, "Claude (claude-haiku-5-5)");
   });
 
   it("prefers Grok when both are set; AI_PROVIDER overrides", () => {
     process.env.XAI_API_KEY = "k";
     process.env.ANTHROPIC_API_KEY = "a";
-    assert.equal(createAiClient()!.label, "Grok (grok-4.7), Ersatz: Claude (claude-opus-5-5)");
+    assert.equal(createAiClient()!.label, "Grok (grok-4.7), Ersatz: Claude (claude-haiku-5-5)");
     process.env.AI_PROVIDER = "grok";
     assert.equal(createAiClient()!.label, "Grok (grok-4.7)");
     process.env.AI_PROVIDER = "claude";

@@ -71,6 +71,7 @@ export const SITE_RULES = `## Regeln für die Webseite
 - Nur statische Dateien: HTML, CSS, JavaScript, SVG, JSON. Kein Server, kein Build-Schritt, keine Frameworks, keine externen Skripte, Schriften oder Bilder.
 - Einstieg ist index.html. Alle Verweise sind relative Pfade (styles.css, app.js), niemals mit / am Anfang.
 - Dateinamen klein, ohne Leerzeichen, höchstens 30 Dateien. Texte der Seite auf Deutsch, Bezeichner im Code auf Englisch.
+- Halte die Seite simpel: eine Seite mit klaren Abschnitten, höchstens drei Dateien (index.html, styles.css, app.js) plus bei Bedarf data.js. Schlichtes, sauberes Layout, wenig CSS, kein Schnickschnack. Nur was das Ticket verlangt.
 - Die Seite läuft in einer abgeschotteten Vorschau: localStorage kann fehlen, also immer mit try/catch und Ersatz im Speicher.`;
 
 export const FORMAT_PLAN = `## Antwortformat
@@ -94,7 +95,7 @@ Ticket: <T-Kürzel, optional>
 <kurze Nachricht, 1 bis 3 Sätze>
 === END ===
 
-Höchstens 10 Tickets und 2 Rückfragen. Jede Rückfrage hat 2 bis 4 Optionen. Ohne offene Punkte keine DECISION.`;
+Höchstens 5 Tickets und 1 Rückfrage, kurze Beschreibungen (2 bis 4 Sätze). Jede Rückfrage hat 2 bis 4 Optionen. Ohne offene Punkte keine DECISION.`;
 
 export const FORMAT_DEV = `## Antwortformat
 Antworte ausschließlich in Blöcken dieses Formats, ohne Text davor oder danach:
@@ -107,7 +108,7 @@ Antworte ausschließlich in Blöcken dieses Formats, ohne Text davor oder danach
 <kurze Nachricht, 1 bis 3 Sätze>
 === END ===
 
-Gib jede Datei, die du änderst, vollständig zurück. Höchstens 12 Dateien pro Antwort.`;
+Gib jede Datei, die du änderst, vollständig zurück, und nur diese. Höchstens 4 Dateien pro Antwort, so kurz wie möglich.`;
 
 export const FORMAT_PM_TICKET = `## Antwortformat
 Antworte ausschließlich in Blöcken dieses Formats, ohne Text davor oder danach:

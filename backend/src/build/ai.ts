@@ -25,6 +25,9 @@ export class AgentError extends Error {
   }
 }
 
+/** Fast by default; AI_MODEL picks a larger one (e.g. claude-opus-5-5) when quality matters more than speed. */
+const CLAUDE_DEFAULT_MODEL = "claude-haiku-5-5";
+
 /** Claude through the official SDK. Credentials come from the environment (ANTHROPIC_API_KEY). */
 class ClaudeClient implements AiClient {
   private readonly client = new Anthropic();
@@ -36,16 +39,24 @@ class ClaudeClient implements AiClient {
 
   async complete(system: string, user: string, opts?: AiCallOptions): Promise<string> {
     // Streaming, because a turn returns whole site files and can run for minutes.
+    const model = opts?.model ?? this.model;
+    // Haiku is the fast default: no thinking and low effort, so tickets and pages appear within
+    // seconds. Larger models think adaptively and get the server-side fallback for declined
+    // requests, which Haiku does not support.
+    const fast = model.startsWith("claude-haiku");
     const stream = this.client.beta.messages.stream({
-      model: opts?.model ?? this.model,
-      max_tokens: 64000,
-      thinking: { type: "adaptive" },
-      output_config: { effort: "medium" },
-      // If the model declines a request, the API retries it on a fallback model in the same call.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      model,
+      max_tokens: fast ? 16000 : 64000,
       system,
       messages: [{ role: "user", content: user }],
+      ...(fast
+        ? { thinking: { type: "disabled" as const }, output_config: { effort: "low" as const } }
+        : {
+            thinking: { type: "adaptive" as const },
+            output_config: { effort: "medium" as const },
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default" as const,
+          }),
     });
     const message = await stream.finalMessage();
 
@@ -317,11 +328,11 @@ export function createAiClient(): AiClient | null {
     });
     // With Anthropic credentials next to the Grok key, Claude takes over when Grok fails.
     // AI_PROVIDER=grok means Grok only.
-    return hasClaude && forced !== "grok" ? new FallbackClient(grok, new ClaudeClient(env.AI_MODEL ?? "claude-opus-5-5")) : grok;
+    return hasClaude && forced !== "grok" ? new FallbackClient(grok, new ClaudeClient(env.AI_MODEL || CLAUDE_DEFAULT_MODEL)) : grok;
   }
   if (provider === "claude") {
     if (!hasClaude) return null;
-    return new ClaudeClient(env.AI_MODEL ?? "claude-opus-5-5");
+    return new ClaudeClient(env.AI_MODEL || CLAUDE_DEFAULT_MODEL);
   }
   return null;
 }
