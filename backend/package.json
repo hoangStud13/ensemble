@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "ensemble": "file:..",
+    "livekit-server-sdk": "^2.21.0",
     "ws": "^8.23.3"
   },
   "devDependencies": {

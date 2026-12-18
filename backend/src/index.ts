@@ -3,12 +3,17 @@ import { createServer } from "node:http";
 import { config } from "./config/env";
 import { createStaticHandler } from "./http/static";
 import { attachRealtime } from "./realtime/server";
+import { handleVoiceSession } from "./http/voice";
 
 // In production one process serves the built frontend and the WebSocket on the same port.
 // In development Vite serves the frontend and proxies /ws here.
 const serveStatic = existsSync(config.staticDir) ? createStaticHandler(config.staticDir) : null;
 
 const server = createServer((req, res) => {
+  if (req.url === "/api/voice/session") {
+    void handleVoiceSession(req, res);
+    return;
+  }
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
     return;
