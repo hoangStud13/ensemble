@@ -105,10 +105,7 @@ export function PreviewView({ project }: TabProps) {
     <div className="ws">
       <header className="ws-bar">
         <div className="ws-bar__left">
-          <Glyph.Logo />
-          <span className="ws-bar__brand">Ensemble</span>
-          <span className="ws-bar__slash">/</span>
-          <span className="ws-bar__project">{project.name}</span>
+          <span className="ws-bar__brand">{project.name}</span>
           <span className="ws-muted">· {view === "frontend" ? "Website" : "Beispiel-Architektur"}</span>
         </div>
 
