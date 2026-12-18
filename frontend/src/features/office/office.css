@@ -226,7 +226,7 @@
 .office__name {
   position: absolute;
   left: 50%;
-  top: calc(100% + 5px + var(--drop, 0) * 19px * var(--inv, 1));
+  top: calc(100% + 5px + var(--drop, 0) * 22px * var(--inv, 1));
   z-index: 2;
   max-width: calc(110px * var(--inv, 1));
   overflow: hidden;

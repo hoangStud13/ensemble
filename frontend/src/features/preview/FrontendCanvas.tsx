@@ -1,35 +1,17 @@
+import { useT } from "../../lib/i18n";
 import { Glyph } from "./glyphs";
-import { FRAME, PEOPLE, type PersonId } from "./mock";
+import { FRAME } from "./mock";
 
-function Tag({ who, text }: { who: PersonId; text: string }) {
-  const p = PEOPLE[who];
-  return (
-    <span className="ws-tag" style={{ background: p.color, color: p.ink }}>
-      {text}
-    </span>
-  );
-}
-
-function Cursor({ who, left, top }: { who: PersonId; left: string; top: string }) {
-  const p = PEOPLE[who];
-  return (
-    <div className="ws-cursor" aria-hidden="true" style={{ left, top }}>
-      <Glyph.Cursor color={p.color} />
-      <span style={{ background: p.color, color: p.ink }}>{p.name}</span>
-    </div>
-  );
-}
-
-/** Frontend view: the page being edited as a frame on the canvas, with who works where. */
-export function FrontendCanvas() {
+export function FrontendCanvas({ playing, comment, threadCount }: { playing: boolean; threadCount: number; comment: () => void }) {
+  const t = useT();
   return (
     <>
       <div className="ws-meta">
-        <span>{FRAME.label}</span>
+        <span>{t(FRAME.label)}</span>
         <span className="ws-mono">{FRAME.size}</span>
       </div>
 
-      <div className="ws-frame">
+      <div className="ws-frame" data-theme-exempt="">
         <div className="fj-nav">
           <span className="fj-brand">FJORD</span>
           <span className="fj-links">
@@ -38,8 +20,7 @@ export function FrontendCanvas() {
           <span className="fj-shop">Shop</span>
         </div>
 
-        <div className="fj-hero" style={{ outlineColor: PEOPLE.lena.color }}>
-          <Tag who="lena" text="Lena · bearbeitet" />
+        <div className="fj-hero" data-area="hero">
           <div className="fj-hero__text">
             <p className="fj-kicker">Neu: Winterröstung</p>
             <h1>Kaffee, langsam geröstet am Nordmeer.</h1>
@@ -53,13 +34,13 @@ export function FrontendCanvas() {
               <path d="M42 30c0-8 8-8 8-16M58 30c0-8 8-8 8-16" />
             </svg>
           </div>
-          <button type="button" className="ws-pin fj-hero__pin" aria-label={`Kommentar-Thread mit ${FRAME.threadCount} Beiträgen öffnen`}>
-            {FRAME.threadCount}
+          {!playing && <><button type="button" onClick={comment} className="ws-pin fj-hero__pin" aria-label={t("Kommentar-Thread mit {n} Beiträgen öffnen", {n: threadCount})}>
+            {threadCount}
           </button>
           <span className="ws-ai-hint">
             <Glyph.Sparkle size={12} />
-            {FRAME.aiHint}
-          </span>
+            {t(FRAME.aiHint)}
+          </span></>}
         </div>
 
         <div className="fj-cards">
@@ -67,9 +48,8 @@ export function FrontendCanvas() {
             <b>Röstung</b>
             <span>Jede Woche frisch, in Tromsø.</span>
           </div>
-          <div className="fj-card fj-card--peer" style={{ outlineColor: PEOPLE.max.color }}>
-            <Tag who="max" text="Max" />
-            <b>Abo</b>
+          <div className="fj-card">
+              <b>Abo</b>
             <span>Alle 2 Wochen, jederzeit pausieren.</span>
           </div>
           <div className="fj-card">
@@ -81,8 +61,6 @@ export function FrontendCanvas() {
         <div className="fj-foot">© Fjord Coffee · Impressum · Datenschutz</div>
       </div>
 
-      <Cursor who="lena" left="30%" top="33%" />
-      <Cursor who="max" left="50%" top="57%" />
     </>
   );
 }

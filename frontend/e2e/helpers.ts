@@ -165,7 +165,21 @@ export async function audit(page: Page, lang: Lang): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2 || r.top < 0 || r.left < 0 || r.bottom > vh || r.right > vw) continue;
       if ((el as HTMLInputElement).type === "file" || (el as HTMLInputElement).type === "hidden") continue;
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      // skip controls whose center is clipped away by an overflow container (e.g. panned diagram nodes)
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      let clipped = false;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const st = getComputedStyle(a);
+        if (st.overflowX === "visible" && st.overflowY === "visible") continue;
+        const b = a.getBoundingClientRect();
+        if (cx < b.left || cx > b.right || cy < b.top || cy > b.bottom) {
+          clipped = true;
+          break;
+        }
+      }
+      if (clipped) continue;
+      const hit = document.elementFromPoint(cx, cy);
       if (!hit) continue;
       const ok = el === hit || el.contains(hit) || hit.contains(el) || (hit instanceof HTMLLabelElement && hit.control === el) || hit.closest("label")?.contains(el);
       if (!ok) out.push(`control covered: ${desc(el)} "${(el.textContent ?? "").trim().slice(0, 30)}" under ${desc(hit)}`);
@@ -244,4 +258,21 @@ export async function languageSizeChanges(page: Page, selector = STABLE_SELECTOR
     if (Math.abs(a.w - b.w) > 1 || Math.abs(a.h - b.h) > 1) out.push(`size changed: "${b.text}" ${b.w}x${b.h} -> "${a.text}" ${a.w}x${a.h}`);
   });
   return out;
+}
+
+/**
+ * Popovers float over the page by design, so whatever lies under
+ * them counts as "covered" in the audit. Only "covered by <element of the overlay>" is ignored.
+ */
+export async function expectCleanWithOverlay(page: Page, lang: Lang, errors: string[], overlay: string) {
+  const parts = await page.locator(overlay).evaluate((root) => {
+    const desc = (el: Element) => {
+      const cls = typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+      return `<${el.tagName.toLowerCase()}${cls}>`;
+    };
+    return [root, ...root.querySelectorAll("*")].map(desc);
+  });
+  const coveredByOverlay = (p: string) => p.startsWith("control covered:") && parts.some((d) => p.endsWith(` under ${d}`));
+  const problems = (await audit(page, lang)).filter((p) => !coveredByOverlay(p));
+  expect([...problems, ...errors], "layout/console problems").toEqual([]);
 }

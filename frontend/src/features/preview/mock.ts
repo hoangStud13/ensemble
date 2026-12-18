@@ -1,8 +1,5 @@
-// Mock data for the preview, taken one to one from the workspace design.
-// Everything the preview shows comes from here, so the backend can replace this file's
-// exports later (people and areas from the live room, comments, AI answers, flow and activity).
-
-export type PersonId = "lena" | "max" | "aylin" | "jonas" | "me";
+// Sample threads, AI replies and diagrams. Live presence and comments come from the project room.
+export type PersonId = "max" | "aylin" | "jonas";
 
 export interface Person {
   id: PersonId;
@@ -14,19 +11,14 @@ export interface Person {
 }
 
 export const PEOPLE: Record<PersonId, Person> = {
-  lena: { id: "lena", name: "Lena", initials: "L", color: "#F76B15", ink: "#18181B" },
   max: { id: "max", name: "Max", initials: "M", color: "#3E63DD", ink: "#fff" },
   aylin: { id: "aylin", name: "Aylin", initials: "A", color: "#30A46C", ink: "#18181B" },
   jonas: { id: "jonas", name: "Jonas", initials: "J", color: "#D6409F", ink: "#18181B" },
-  me: { id: "me", name: "Du", initials: "Du", color: "#8E4EC6", ink: "#fff" },
 };
-
-export const ONLINE: PersonId[] = ["lena", "max", "aylin", "jonas", "me"];
-export const ROOM_MAX = 5;
 
 export interface Comment {
   id: string;
-  who: PersonId;
+  who: PersonId | "me";
   time: string;
   text: string;
 }
@@ -49,36 +41,16 @@ export interface PanelData {
 }
 
 // ---------- Frontend ----------
-
-export interface PresenceRow {
-  who: PersonId;
-  doing: string;
-  /** "hier", "andere Seite" or nothing */
-  side?: string;
-  /** Row links to the other view */
-  open?: "frontend" | "backend";
-  highlight?: boolean;
-}
-
-export const PRESENCE: PresenceRow[] = [
-  { who: "lena", doing: "bearbeitet Hero-Sektion", side: "hier", highlight: true },
-  { who: "max", doing: "Karte · Abo, kommentiert", side: "hier" },
-  { who: "aylin", doing: "Backend · AI-Agent", open: "backend" },
-  { who: "jonas", doing: "Seite Checkout", side: "andere Seite" },
-  { who: "me", doing: "siehst Hero-Sektion zu" },
-];
-
 export interface PageItem {
   id: string;
   name: string;
   active?: boolean;
-  people: PersonId[];
 }
 
 export const PAGES: PageItem[] = [
-  { id: "home", name: "Startseite", active: true, people: ["lena", "max", "me"] },
-  { id: "products", name: "Produkte", people: [] },
-  { id: "checkout", name: "Checkout", people: ["jonas"] },
+  { id: "home", name: "Startseite", active: true },
+  { id: "products", name: "Produkte" },
+  { id: "checkout", name: "Checkout" },
 ];
 
 export interface LayerItem {
@@ -87,18 +59,16 @@ export interface LayerItem {
   kind: "#" | "T" | "▢";
   name: string;
   child?: boolean;
-  /** Person working on this layer */
-  who?: PersonId;
 }
 
 export const LAYERS: LayerItem[] = [
   { id: "nav", kind: "#", name: "Navigation" },
-  { id: "hero", kind: "#", name: "Hero-Sektion", who: "lena" },
+  { id: "hero", kind: "#", name: "Hero-Sektion" },
   { id: "headline", kind: "T", name: "Headline", child: true },
   { id: "cta", kind: "▢", name: "Button „Jetzt probieren“", child: true },
   { id: "features", kind: "#", name: "Features" },
   { id: "card-roast", kind: "▢", name: "Karte · Röstung", child: true },
-  { id: "card-sub", kind: "▢", name: "Karte · Abo", child: true, who: "max" },
+  { id: "card-sub", kind: "▢", name: "Karte · Abo", child: true },
   { id: "card-ship", kind: "▢", name: "Karte · Versand", child: true },
   { id: "footer", kind: "#", name: "Footer" },
 ];
@@ -106,15 +76,9 @@ export const LAYERS: LayerItem[] = [
 /** The layer the logged-in person is on. Only this one is highlighted in the navigation. */
 export const MY_LAYER = "hero";
 
-export const FRONTEND_SELECTION = {
-  title: "Hero-Sektion",
-  chips: [
-    { who: "lena" as PersonId, text: "Lena bearbeitet" },
-    { who: "me" as PersonId, text: "siehst zu" },
-  ],
-};
+export const FRONTEND_SELECTION = { title: "Hero-Sektion" };
 
-export const FRAME = { label: "Desktop · Startseite", size: "1440 × 2100", aiHint: "AI · 2 Headline-Varianten bereit", threadCount: 3 };
+export const FRAME = { label: "Desktop · Startseite", size: "1440 × 2100", aiHint: "AI · 2 Headline-Varianten bereit" };
 
 export const FRONTEND_PANEL: PanelData = {
   comments: [
@@ -132,7 +96,7 @@ export const FRONTEND_PANEL: PanelData = {
   aiReply:
     "Verstanden. Ich arbeite an der Hero-Sektion und lege das Ergebnis als Variante auf den Canvas. Alle im Raum sehen es sofort.",
   aiPlaceholder: "Was soll die AI mit der Auswahl tun?",
-  context: [{ label: "# Hero-Sektion" }, { label: "2 Kommentare" }, { label: "Design-Tokens" }],
+  context: [{ label: "# Hero-Sektion" }, { label: "{n} Kommentare" }, { label: "Design-Tokens" }],
 };
 
 // ---------- Backend ----------
@@ -187,18 +151,7 @@ export const FLOW_EDGE_LABELS = [
   { text: "AI-Antwort", left: 412, top: 268, width: 80, ai: true },
 ];
 
-/** Name tags above the nodes people work on. */
-export const FLOW_TAGS: { who: PersonId; text: string; left: number; top: number }[] = [
-  { who: "max", text: "Max · room.ts", left: 560, top: 92 },
-  { who: "aylin", text: "Aylin", left: 304, top: 332 },
-];
-
-export const FLOW_PIN = { who: "jonas" as PersonId, count: 2, left: 738, top: 346, label: "Kommentar-Thread am Yjs Board-Sync, 2 Beiträge" };
-
-export const FLOW_CURSORS: { who: PersonId; left: number; top: number }[] = [
-  { who: "max", left: 700, top: 150 },
-  { who: "aylin", left: 452, top: 404 },
-];
+export const FLOW_PIN = { who: "jonas" as PersonId, left: 738, top: 346, label: "Kommentar-Thread am Yjs Board-Sync, {n} Beiträge" };
 
 export const ACTIVITY: { id: string; who: string; deploy?: boolean; before?: string; mono?: string; text: string }[] = [
   { id: "1", who: "Max", before: "hat", mono: "room.ts", text: "geändert · vor 2 Min" },
@@ -218,13 +171,6 @@ export const NODE_SELECTION = {
   ] as [string, string][],
 };
 
-export const BACKEND_TEAM: { who: PersonId; where: string; open?: "frontend" }[] = [
-  { who: "max", where: "Rooms · Zeile 42" },
-  { who: "aylin", where: "AI-Agent" },
-  { who: "lena", where: "Frontend · Hero →", open: "frontend" },
-  { who: "jonas", where: "Frontend · Checkout →", open: "frontend" },
-];
-
 export const BACKEND_PANEL: PanelData = {
   comments: [
     { id: "c1", who: "aylin", time: "vor 8 Min", text: "Können wir das Limit pro Raum über eine Umgebungsvariable setzen?" },
@@ -240,5 +186,5 @@ export const BACKEND_PANEL: PanelData = {
   ],
   aiReply: "Ich schaue mir room.ts an und hänge meinen Vorschlag als Kommentar an den Node. Max sieht ihn sofort.",
   aiPlaceholder: "Frag die AI zu diesem Node",
-  context: [{ label: "# Rooms" }, { label: "room.ts", mono: true }, { label: "2 Kommentare" }],
+  context: [{ label: "# Rooms" }, { label: "room.ts", mono: true }, { label: "{n} Kommentare" }],
 };

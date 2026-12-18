@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { T } from "../../components/T";
+import { useT } from "../../lib/i18n";
+import { useTeam } from "../../lib/team";
+import type { Presence } from "../presence/usePresence";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Glyph } from "./glyphs";
 import { PEOPLE, type AiMessage, type Comment, type PanelData } from "./mock";
 import { Avatar } from "./PresenceMenu";
@@ -11,6 +15,10 @@ export interface Reveal {
 
 interface Props {
   label: string;
+  presence: Presence;
+  comments: Comment[];
+  onComment: (text: string) => void;
+  view: "frontend" | "backend";
   /** Sections above the comments: selection, team */
   children: ReactNode;
   data: PanelData;
@@ -52,9 +60,12 @@ function onEnter(send: () => void) {
   };
 }
 
-/** Right column: selection, comments and AI assistant. Comments and AI answers are mocked locally. */
-export function SidePanel({ label, children, data, reveal }: Props) {
-  const [comments, setComments] = useState<Comment[]>(data.comments);
+/** Right column: selection, comments and AI assistant. Live comments supplement the demo thread. AI answers are simulated. */
+export function SidePanel({ label, children, data, reveal, view, presence, comments, onComment }: Props) {
+  const t = useT();
+  const [me] = useTeam();
+  const live = presence.comments.filter(c => c.view === view);
+  const count = comments.length + live.length;
   const [messages, setMessages] = useState<AiMessage[]>(data.aiMessages);
   const [comment, setComment] = useState("");
   const [wish, setWish] = useState("");
@@ -68,7 +79,7 @@ export function SidePanel({ label, children, data, reveal }: Props) {
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   // Toolbar buttons (Kommentar, AI fragen): unfold the section first, then focus its input.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!reveal) return;
     setCollapsed(false);
     if (reveal.target === "comment") setCommentsOpen(true);
@@ -80,7 +91,7 @@ export function SidePanel({ label, children, data, reveal }: Props) {
   const sendComment = () => {
     const text = comment.trim();
     if (!text) return;
-    setComments((list) => [...list, { id: `c${Date.now()}`, who: "me", time: "gerade eben", text }]);
+    onComment(text);
     setComment("");
   };
 
@@ -97,8 +108,8 @@ export function SidePanel({ label, children, data, reveal }: Props) {
 
   if (collapsed) {
     return (
-      <aside className="ws-side ws-side--rail" aria-label={label}>
-        <button type="button" className="ws-nav__toggle ws-flip" aria-label="Seitenleiste ausklappen" onClick={() => setCollapsed(false)}>
+      <aside className="ws-side ws-side--rail" aria-label={t(label)}>
+        <button type="button" className="ws-nav__toggle ws-flip" aria-label={t("Seitenleiste ausklappen")} onClick={() => setCollapsed(false)}>
           <Glyph.Panel collapsed />
         </button>
       </aside>
@@ -106,9 +117,9 @@ export function SidePanel({ label, children, data, reveal }: Props) {
   }
 
   return (
-    <aside className="ws-side" aria-label={label}>
+    <aside className="ws-side" aria-label={t(label)}>
       <div className="ws-side__top">
-        <button type="button" className="ws-nav__toggle ws-flip" aria-label="Seitenleiste einklappen" onClick={() => setCollapsed(true)}>
+        <button type="button" className="ws-nav__toggle ws-flip" aria-label={t("Seitenleiste einklappen")} onClick={() => setCollapsed(true)}>
           <Glyph.Panel collapsed={false} />
         </button>
         <span>Details</span>
@@ -120,34 +131,42 @@ export function SidePanel({ label, children, data, reveal }: Props) {
         onToggle={setCommentsOpen}
         title={
           <>
-            Kommentare <span className="ws-side__muted">· {comments.length}</span>
+            <T k="Kommentare" /> <span className="ws-side__muted">· {count}</span>
           </>
         }
       >
         {comments.map((c) => (
           <div key={c.id} className="ws-comment">
-            <Avatar p={PEOPLE[c.who]} size={26} />
+            <Avatar p={c.who === "me" ? me : PEOPLE[c.who]} size={26} />
             <div>
-              <b>{PEOPLE[c.who].name}</b> <span className="ws-comment__time">{c.time}</span>
+              <b>{c.who === "me" ? me.name : PEOPLE[c.who].name}</b> <span className="ws-comment__time">{t(c.time)}</span>
+              <p>{c.who === "me" ? c.text : t(c.text)}</p>
+            </div>
+          </div>
+        ))}
+        {live.map(c => (
+          <div className="ws-comment" key={c.id}>
+            <Avatar p={{name: c.authorName, color: c.color}} size={26} />
+            <div><b>{c.authorName}</b> <span className="ws-comment__time">{new Date(c.at).toLocaleTimeString()}</span>
               <p>{c.text}</p>
             </div>
           </div>
         ))}
         <div className="ws-row">
           <label htmlFor="ws-comment-input" className="ws-sr">
-            Kommentar schreiben
+            <T k="Kommentar schreiben" />
           </label>
           <input
-            id="ws-comment-input"
+            id="ws-comment-input" maxLength={500}
             ref={commentRef}
             className="ws-input"
-            placeholder={data.commentPlaceholder}
+            placeholder={t(data.commentPlaceholder)}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             onKeyDown={onEnter(sendComment)}
           />
           <button type="button" className="ws-send" onClick={sendComment}>
-            Senden
+            <T k="Senden" />
           </button>
         </div>
       </SideSection>
@@ -161,37 +180,37 @@ export function SidePanel({ label, children, data, reveal }: Props) {
             <span className="ws-ai-icon">
               <Glyph.Sparkle size={12} />
             </span>
-            AI-Assistent
+            <T k="AI-Assistent" />
           </>
         }
       >
         {messages.map((m) => (
           <div key={m.id} className={`ws-msg ws-msg--${m.from}`}>
-            {m.text}
+            {m.from === "ai" ? t(m.text) : m.text}
           </div>
         ))}
         <div className="ws-ctx">
           {data.context.map((c) => (
             <span key={c.label} className={c.mono ? "ws-mono" : undefined}>
-              {c.label}
+              <T k={c.label} vars={{ n: count }} />
             </span>
           ))}
         </div>
         <div className="ws-row">
           <label htmlFor="ws-ai-input" className="ws-sr">
-            Nachricht an die AI
+            <T k="Nachricht an die AI" />
           </label>
           <input
             id="ws-ai-input"
             ref={aiRef}
             className="ws-input ws-input--ai"
-            placeholder={data.aiPlaceholder}
+            placeholder={t(data.aiPlaceholder)}
             value={wish}
             onChange={(e) => setWish(e.target.value)}
             onKeyDown={onEnter(ask)}
           />
           <button type="button" className="ws-ask" onClick={ask}>
-            An AI senden
+            <T k="An AI senden" />
           </button>
         </div>
       </SideSection>

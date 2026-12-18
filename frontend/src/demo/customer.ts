@@ -47,13 +47,18 @@ interface CustomerDemo {
 // The fixture is shared by the demo seed and existing projects stored in the browser.
 export const bistro: CustomerDemo = JSON.parse(profile.split("```json")[1].split("```")[0]);
 
-export function demoMessages(): CustomerMessage[] {
-  return bistro.decisions.filter((d) => d.draft).map((d) => ({
-    id: d.id,
-    at: Date.parse(d.date),
-    from: d.messages[0].from,
-    text: d.messages[0].text,
-    impact: d.impact,
-    draft: d.draft,
-  }));
+/** Demo messages with a PM draft. Answered ones were checked and sent by `reviewer` (the demo colleague). */
+export function demoMessages(reviewer: string): CustomerMessage[] {
+  return bistro.decisions.filter((d) => d.draft).map((d) => {
+    const at = Date.parse(d.date);
+    return {
+      id: d.id,
+      at,
+      from: d.messages[0].from,
+      text: d.messages[0].text,
+      impact: d.impact,
+      draft: d.draft,
+      ...(d.closed && { review: { by: reviewer, at }, sentAt: at, sentBy: reviewer }),
+    };
+  });
 }

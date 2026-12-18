@@ -1,7 +1,7 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
 import { buildAgents, planTickets, uid } from "../lib/plan";
 import type { Member, Project } from "../lib/types";
-import { demoMessages } from "./customer";
+import { bistro, demoMessages } from "./customer";
 
 /** Simulated colleague of the demo project: shows what another person in the team does (lib/team.tsx). */
 export const DEMO_COLLEAGUE: Member = { id: "m-lena", name: "Lena Berger", color: "#d6409f", title: "Product Owner", demo: true };
@@ -70,7 +70,14 @@ export function demoProject(): Project {
         id: uid(),
         title: /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.replace(/\.md$/, ""),
         path: file,
-        content,
+        // The F10 fixture contains a JSON block for the customer UI. Publish only the
+        // human-readable contact details and recorded agreements as project knowledge.
+        content: file === "kundenprofil.md" ? [
+          '---\ntype: kunde\nkunde: "[[Bistro Wien]]"\n---\n# Kundenprofil · Bistro Wien',
+          bistro.address, bistro.website, bistro.phone,
+          ...bistro.contacts.map(c => "- " + c.name + " · " + c.role),
+          ...bistro.decisions.filter(d => d.closed).map(d => "## " + d.title + "\n\n" + d.summary),
+        ].join("\n\n") : content,
         sourceId: SOURCE_OF[file],
       };
     }),
@@ -91,11 +98,11 @@ export function demoProject(): Project {
       { id: uid(), at: now - 1000 * 60 * 60, who: pm.name, text: `${pm.name} → ${be.name}: ${tickets[1].key} zugewiesen`, kind: "agent", from: pm.id, to: be.id },
       { id: uid(), at: now - 1000 * 60 * 50, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[0].key} freigegeben`, kind: "freigabe" },
       { id: uid(), at: now - 1000 * 60 * 40, who: be.name, text: `${be.name} → ${qa.name}: ${tickets[1].key} übergeben`, kind: "agent", from: be.id, to: qa.id },
-      { id: uid(), at: now - 1000 * 60 * 110, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat Antwort an Frau Huber gesendet (Umfang und Kosten geprüft)`, kind: "kunde" },
+      { id: uid(), at: now - 1000 * 60 * 110, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat Antwort an Anna Huber gesendet (Umfang und Kosten geprüft)`, kind: "kunde" },
       { id: uid(), at: now - 1000 * 60 * 30, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[4].key} an ${fe.name} zugewiesen`, kind: "zuweisung" },
       { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
-    customer: demoMessages(),
+    customer: demoMessages(DEMO_COLLEAGUE.name),
   };
 }
 
@@ -112,6 +119,9 @@ export function upgradeDemo(p: Project): Project {
     if (!next || next.content === d.content || d.original !== undefined) return d;
     // Only enrich exact copies of the previous demo templates. Never replace edited notes.
     const normalize = (text: string) => text.replace(/\r/g, "").trim();
+    if (d.path === "kundenprofil.md" && normalize(d.content) === normalize(NOTES["./bistro-wien/kundenprofil.md"])) {
+      return { ...d, content: next.content };
+    }
     const previousTemplate = normalize(next.content).replace(/^(description|beauftragt): .*\n/gm, "");
     return normalize(d.content) === previousTemplate ? { ...d, content: next.content } : d;
   });
