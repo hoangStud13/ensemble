@@ -1,22 +1,27 @@
 .brain {
   display: grid;
-  grid-template-columns: 260px 280px minmax(0, 1fr);
+  grid-template-columns: clamp(288px, 24vw, 340px) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
 
-.brain__sources,
-.brain__docs {
+.brain__sources {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 20px 16px;
   border-right: 1px solid var(--border);
   overflow-y: auto;
+  background: var(--surface);
 }
 
-.brain__sources {
-  background: var(--surface);
+.brain__sources > * {
+  flex-shrink: 0;
+}
+
+.brain__source.brain__filter {
+  background: var(--surface-2);
+  font-weight: 600;
 }
 
 .brain__head {
@@ -82,14 +87,19 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .brain__add-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.brain__add-buttons > .btn {
+  flex: 1;
+  justify-content: center;
 }
 
 .brain__panel {
@@ -135,31 +145,45 @@
   min-width: 0;
 }
 
-.brain__doc-title {
-  font-weight: 600;
+.brain__doc-title,
+.brain__doc-text .small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.brain__doc-title {
+  font-weight: 600;
+}
+
 .brain__doc--active,
 .brain__doc--active:hover {
-  background: var(--surface);
-  border-color: var(--border);
-  box-shadow: var(--shadow);
+  background: var(--surface-2);
 }
 
-.brain__doc--decision {
-  background: #eef9f2;
+.brain__mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  color: #475064;
 }
 
-.brain__doc--decision > svg {
-  color: var(--ok);
+.brain__origin {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
 }
 
-.brain__doc--decision.brain__doc--active {
-  border-color: #a7dcbc;
-  background: #eef9f2;
+.brain__origin span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brain__origin svg,
+.brain__filter svg,
+.onto__note svg {
+  flex-shrink: 0;
 }
 
 .brain__main {
@@ -172,22 +196,39 @@
 
 .brain__shared {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
-.brain__dots {
-  display: flex;
+.brain__team,
+.brain__portraits {
+  display: inline-flex;
+  align-items: center;
 }
 
-.brain__dot {
-  margin-left: -4px;
-  border: 2px solid var(--bg);
-  box-sizing: content-box;
+.brain__team {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  gap: 10px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
 }
 
-.brain__dot:first-child {
-  margin-left: 0;
+.brain__team:hover {
+  text-decoration: underline;
+}
+
+.brain__portraits .agent-avatar {
+  margin-right: -4px;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.brain .agent-avatar {
+  border: none;
 }
 
 .brain__doc-view {
@@ -200,6 +241,8 @@
 
 .brain__doc-head {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -224,8 +267,278 @@
   text-align: center;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .brain {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 35%) minmax(0, 1fr);
+  }
+
+  .brain__sources {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .brain__main,
+  .brain__doc-view {
+    padding: 12px;
+  }
+
+  .brain .brain__modes {
+    margin: 0;
+    flex-wrap: wrap;
+  }
+}
+
+/* Obsidian-like additions: modes, types, properties, backlinks, ontology */
+.brain__modes {
+  margin-left: auto;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button.is-on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+
+
+.props {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.props__row,
+.props > dt {
+  display: flex;
+  gap: 12px;
+}
+
+.props dt {
+  width: 110px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.props dd {
+  margin: 0;
+}
+
+.props > dd {
+  display: flex;
+  gap: 6px;
+  margin-top: -24px;
+  margin-left: 122px;
+}
+
+.props__tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.props .wikilink svg {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.props .wikilink {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.props .wikilink--missing {
+  color: var(--muted);
+  border-bottom: 1px dashed;
+}
+
+.backlinks {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.backlinks h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.backlinks ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backlinks button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.backlinks button:hover {
+  background: var(--surface-2);
+}
+
+.backlinks button .small {
+  margin-left: auto;
+}
+
+.onto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.brain__raw {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.onto__types,
+.onto__agents,
+.onto__triples {
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 0 16px;
+  margin: 0 0 24px;
+  list-style: none;
+}
+
+.onto__type,
+.onto__agent,
+.onto__triples li {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.onto__type + .onto__type,
+.onto__agent + .onto__agent,
+.onto__triples li + li {
+  border-top: 1px solid var(--border);
+}
+
+.onto__agent {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  padding: 16px 0;
+}
+
+.onto__agent p {
+  margin: 2px 0;
+}
+
+.onto__type {
+  grid-template-columns: minmax(150px, 36%) 1fr;
+}
+
+.onto__type .row {
+  justify-content: space-between;
+}
+
+.onto__chip,
+.onto__note,
+.onto__notes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.onto__chip {
+  font-size: 13px;
+}
+
+.onto__notes {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.onto__agent .onto__notes {
+  margin-top: 6px;
+}
+
+.onto__note {
+  overflow-wrap: anywhere;
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.onto__note:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.onto__triples li {
+  grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1fr);
+  padding: 8px 0;
+}
+
+.onto__rel {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1280px) {
+  .onto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .onto__type,
+  .onto__triples li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }

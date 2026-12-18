@@ -512,3 +512,48 @@ a {
   border-radius: 14px;
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
 }
+
+/* Connector logo tile (BrandIcon) */
+.brand-tile {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.brand-tile--plain {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* Pixel avatar of an agent (AgentAvatar) */
+.agent-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1.5px solid;
+  border-radius: 28%;
+  image-rendering: pixelated;
+}
+
+/* Own avatar in the top bar opens the profile */
+.topbar__me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topbar__me:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+}

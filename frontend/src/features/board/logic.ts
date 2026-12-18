@@ -1,3 +1,4 @@
+import { agentContext, compileWiki, wikiFilename } from "../brain/ontology";
 // Pure board actions on a Project. Used by the UI and the live simulation; all return a new Project.
 import { uid } from "../../lib/plan";
 import { PRIORITIES } from "../../lib/roles";
@@ -40,13 +41,20 @@ export function assignTicket(p: Project, ticketId: string, to: Assignee | undefi
     status = "doing";
     agents = agents.map((a) => (a.id === agent.id ? startWork(a, t) : a));
   }
-  const log = to ? [...p.log, logEntry(me, `${me} hat ${t.key} an ${assigneeName(p, to)} zugewiesen`, "zuweisung")] : p.log;
+  const link = to?.kind === "agent" ? { from: "human", to: to.id } : undefined;
+  const log = to ? [...p.log, logEntry(me, `${me} hat ${t.key} an ${assigneeName(p, to)} zugewiesen`, "zuweisung", link)] : p.log;
   return {
     ...p,
     agents,
     log,
     tickets: p.tickets.map((x) => (x.id === t.id ? { ...x, assignee: to, status } : x)),
   };
+}
+
+/** New name and avatar for an agent (from the edit dialog). */
+export function editAgent(p: Project, agentId: string, name: string, avatar: number): Project {
+  const clean = name.trim();
+  return { ...p, agents: p.agents.map((a) => (a.id === agentId ? { ...a, name: clean || a.name, avatar } : a)) };
 }
 
 export function moveTicket(p: Project, ticketId: string, status: TicketStatus): Project {
@@ -111,8 +119,8 @@ export function answerQuestion(p: Project, questionId: string, option: string, m
     agents: p.agents.map((a) =>
       a.id === q.agentId ? { ...a, status: "working", ticketId: a.ticketId ?? q.ticketId, step: "Setzt Antwort um" } : a,
     ),
-    brain: [...p.brain, { id: uid(), title: `Entscheidung: ${q.text}`, content, decision: true }],
-    log: [...p.log, logEntry(me, `${me} hat Rückfrage zu ${t?.key ?? "?"} beantwortet: ${option}`, "antwort")],
+    brain: [...p.brain, { id: uid(), title: `Entscheidung: ${q.text}`, content, decision: true, ticketId: q.ticketId }],
+    log: [...p.log, logEntry(me, `${me} hat Rückfrage zu ${t?.key ?? "?"} beantwortet: ${option}`, "antwort", { from: "human", to: q.agentId })],
   };
 }
 
@@ -143,14 +151,14 @@ export function requestFix(p: Project, ticketId: string, report: string, me: str
 // ---------- Live simulation (F05, F06) ----------
 
 const STEPS: Record<Role, string[]> = {
-  pm: ["Liest Second Brain", "Formuliert Akzeptanzkriterien", "Stimmt Abhängigkeiten ab"],
+  pm: ["Formuliert Akzeptanzkriterien", "Stimmt Abhängigkeiten ab"],
   frontend: ["Baut Komponente", "Verdrahtet Zustand und Validierung", "Prüft Darstellung mobil"],
   backend: ["Entwirft Endpunkt", "Implementiert Fachlogik", "Schreibt Unit-Tests"],
   qa: ["Liest Akzeptanzkriterien", "Führt Testfälle aus", "Prüft Grenzwerte"],
 };
 
 const FILES: Record<Role, string[][]> = {
-  pm: [["docs/anforderungen.md"], ["docs/kriterien.md"], ["docs/plan.md"]],
+  pm: [["docs/kriterien.md"], ["docs/plan.md"]],
   frontend: [["src/widget/BookingForm.tsx"], ["src/widget/BookingForm.tsx", "src/widget/useBooking.ts"], ["src/widget/booking.css"]],
   backend: [["src/api/bookings.ts"], ["src/booking/rule.ts"], ["src/booking/rule.test.ts"]],
   qa: [["tests/booking.spec.ts"], ["tests/booking.spec.ts", "tests/fixtures.ts"], ["tests/limits.spec.ts"]],
@@ -184,6 +192,7 @@ function nextTicketFor(p: Project, a: Agent, busy: Set<string>): Ticket | undefi
 /** One simulation tick: every working agent advances one step; idle agents pick up work. */
 export function simulateTick(p: Project): Project {
   let tickets = p.tickets;
+  let wiki: ReturnType<typeof compileWiki> | undefined;
   const log = [...p.log];
   const setTicket = (id: string, patch: Partial<Ticket>) => {
     tickets = tickets.map((t) => (t.id === id ? { ...t, ...patch } : t));
@@ -202,7 +211,7 @@ export function simulateTick(p: Project): Project {
       if (t.status === "backlog") {
         setTicket(t.id, { status: "doing", assignee: { kind: "agent", id: a.id } });
         const pm = p.agents.find((x) => x.role === "pm");
-        if (pm && pm.id !== a.id) log.push(logEntry(pm.name, `${pm.name} → ${a.name}: ${t.key} zugewiesen`, "agent"));
+        if (pm && pm.id !== a.id) log.push(logEntry(pm.name, `${pm.name} → ${a.name}: ${t.key} zugewiesen`, "agent", { from: pm.id, to: a.id }));
       }
       return startWork(a, t, t.status === "qa" ? `Prüft ${t.key}: ${t.title}` : `Startet: ${t.title}`);
     }
@@ -214,21 +223,31 @@ export function simulateTick(p: Project): Project {
     }
     const steps = STEPS[a.role];
     const i = steps.indexOf(a.step ?? "") + 1;
+    if (i === 0 && !a.step?.startsWith("Wiki · ")) {
+      wiki ??= compileWiki(p);
+      const pages = agentContext(wiki, a.role, t);
+      return {
+        ...a,
+        step: "Wiki · " + pages[0].doc.title,
+        files: ["wiki/index.md", ...pages.slice(0, 3).map(d => "wiki/" + wikiFilename(d))],
+      };
+    }
     if (i < steps.length) return { ...a, step: steps[i], files: FILES[a.role][i] ?? [] };
 
     // finished all steps
     const idle: Agent = { ...a, status: "idle", ticketId: undefined, step: undefined, files: [] };
     if ((a.role === "frontend" || a.role === "backend") && firstQa) {
       setTicket(t.id, { status: "qa", assignee: { kind: "agent", id: firstQa.id } });
-      log.push(logEntry(a.name, `${a.name} → QA: ${t.key} übergeben`, "agent"));
-    } else if (a.role === "qa" && t.status === "qa" && Math.random() < 0.25) {
+      log.push(logEntry(a.name, `${a.name} → ${firstQa.name}: ${t.key} übergeben`, "agent", { from: a.id, to: firstQa.id }));
+    } else if (a.role === "qa" && t.status === "qa" && t.role !== "qa" && Math.random() < 0.25) {
+      // only developer work can be sent back; QA's own tickets go straight to review
       const dev = p.agents.find((x) => x.role === t.role) ?? a;
       const report = pick(FAILURES);
       setTicket(t.id, { status: "doing", report, assignee: { kind: "agent", id: dev.id } });
-      log.push(logEntry(a.name, `${a.name} → ${dev.name}: ${t.key} zurückgegeben. ${report}`, "agent"));
+      log.push(logEntry(a.name, `${a.name} → ${dev.name}: ${t.key} zurückgegeben. ${report}`, "agent", { from: a.id, to: dev.id }));
     } else {
       setTicket(t.id, { status: "review", report: undefined });
-      log.push(logEntry(a.name, `${a.name}: ${t.key} bereit zur Freigabe`, "agent"));
+      log.push(logEntry(a.name, `${a.name} → Team: ${t.key} bereit zur Freigabe`, "agent", { from: a.id, to: "human" }));
     }
     return idle;
   });

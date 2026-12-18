@@ -1,16 +1,44 @@
-/* Board (F04–F07): agents left, kanban middle, questions right. */
+/* Board (F04–F07): toolbar on top; team or task pool left, kanban or orchestrator middle, questions right. */
 .board {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
+}
+
+.board__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.board__hint {
+  margin-right: auto;
+}
+
+.btn--warn-outline {
+  border-color: #f3d58a;
+}
+
+.board__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+
+.board__body--closed {
+  grid-template-columns: 256px minmax(0, 1fr) 44px;
 }
 
 .board__side {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px;
+  padding: 14px;
   overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--border);
@@ -26,10 +54,10 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 2px;
-  font-size: 13px;
+  margin: 0 0 2px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -41,33 +69,107 @@
   min-height: 0;
 }
 
-.board__toolbar {
+/* Shared small controls */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.badge--xs {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.avatar--lg {
+  width: 36px;
+  height: 36px;
+  border-radius: 28%;
+  font-size: 12px;
+}
+
+/* Agent name (rename inline) */
+.agent-name {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 20px 6px;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
 }
 
-.board__toolbar .btn {
-  margin-left: auto;
+.agent-name__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
 }
 
-/* Agent cards */
+.agent-name__text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-name__role {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-name__edit {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.agent:hover .agent-name__edit,
+.orch-node:hover .agent-name__edit {
+  opacity: 1;
+}
+
+.agent-name--edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* Agent cards (kanban view) */
 .agent {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 7px;
+  padding: 10px 12px;
   box-shadow: none;
   transition: border-color 0.15s, background 0.15s;
 }
 
-.agent__name {
-  flex: 1;
+.agent__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.agent__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .agent--waiting {
@@ -80,16 +182,20 @@
 
 .agent--human {
   border-style: dashed;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .agent__task {
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .agent__step {
-  padding: 6px 8px;
+  padding: 5px 8px;
   border-radius: 6px;
   background: var(--surface-2);
   font-size: 12px;
@@ -115,22 +221,24 @@
 }
 
 .agent__question {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   font-size: 12px;
   font-weight: 600;
   color: #8a5a00;
 }
 
 .is-over {
-  border-color: var(--accent);
+  border-color: var(--accent) !important;
   background: #eef0f8;
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
 }
 
 .pulse {
+  display: inline-block;
+  flex-shrink: 0;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -147,13 +255,13 @@
   }
 }
 
-/* Kanban */
+/* Kanban: all five columns always fit next to each other */
 .kanban {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(5, minmax(220px, 1fr));
-  gap: 12px;
-  padding: 10px 20px 20px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
   min-height: 0;
   overflow: auto;
 }
@@ -161,6 +269,7 @@
 .column {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -170,12 +279,37 @@
 .column__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding: 10px 12px 6px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.column__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b5b5ae;
+}
+
+.column--doing .column__dot {
+  background: #0090ff;
+}
+
+.column--qa .column__dot {
+  background: #6e56cf;
+}
+
+.column--review .column__dot {
+  background: var(--warn);
+}
+
+.column--done .column__dot {
+  background: var(--ok);
 }
 
 .column__count {
+  margin-left: auto;
   min-width: 22px;
   padding: 0 6px;
   border-radius: 999px;
@@ -190,13 +324,13 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 6px 8px 10px;
+  padding: 4px 8px 10px;
   overflow-y: auto;
 }
 
 .column__empty {
-  padding: 18px 0;
-  border: 1px dashed var(--border);
+  padding: 16px 0;
+  border: 1px dashed #d4d4cf;
   border-radius: 8px;
   color: var(--muted);
   font-size: 12px;
@@ -207,18 +341,19 @@
 .ticket {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 9px 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--surface);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.03);
   cursor: grab;
-  transition: box-shadow 0.15s, border-color 0.15s;
+  transition: box-shadow 0.15s, transform 0.15s;
 }
 
 .ticket:hover {
-  border-color: #c9c9c3;
   box-shadow: var(--shadow);
+  transform: translateY(-1px);
 }
 
 .ticket:active {
@@ -226,27 +361,33 @@
 }
 
 .ticket--live {
-  border-left: 3px solid var(--ok);
+  background: linear-gradient(180deg, #f3fbf6, var(--surface) 60%);
 }
 
 .ticket__top {
   gap: 6px;
+  min-width: 0;
 }
 
 .ticket__key {
+  white-space: nowrap;
   font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--muted);
 }
 
-.ticket__origin {
-  margin-left: auto;
+.ticket__role {
   font-size: 11px;
-  color: var(--muted);
+  font-weight: 700;
+}
+
+.ticket__top .badge {
+  margin-left: auto;
 }
 
 .ticket__title {
+  font-size: 13px;
   font-weight: 500;
   line-height: 1.35;
 }
@@ -256,7 +397,7 @@
   display: flex;
   align-items: flex-start;
   gap: 5px;
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.4;
 }
 
@@ -265,7 +406,7 @@
 }
 
 .ticket__report {
-  padding: 6px 8px;
+  padding: 5px 7px;
   border-radius: 6px;
   background: #fde4e4;
   color: #a1262a;
@@ -279,12 +420,26 @@
 
 .ticket__foot {
   gap: 6px;
+  min-width: 0;
 }
 
-.role-dot--sm {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+.ticket__origin {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.assignee .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .avatar--xs {
@@ -292,11 +447,12 @@
   height: 20px;
   margin-left: 0;
   border: none;
+  border-radius: 28%;
   font-size: 9px;
 }
 
 .ticket__review {
-  padding-top: 8px;
+  padding-top: 7px;
   border-top: 1px solid var(--border);
   cursor: default;
 }
@@ -322,14 +478,53 @@
   resize: vertical;
 }
 
-/* Questions */
+/* Questions (collapsible) */
+.questions__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.questions-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.questions-rail:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.questions-rail__label {
+  writing-mode: vertical-rl;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .question {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px;
-  border-color: #f3d58a;
-  border-left: 3px solid var(--warn);
+  padding: 12px;
+  border-color: #f0dfb0;
+  background: #fffdf6;
+}
+
+.question__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .question__text {
@@ -403,17 +598,6 @@
   color: var(--danger);
 }
 
-@media (max-width: 1100px) {
-  .board {
-    grid-template-columns: 240px minmax(0, 1fr);
-  }
-  .board__side--right {
-    grid-column: 1 / -1;
-    border-left: none;
-    border-top: 1px solid var(--border);
-  }
-}
-
 /* Kanban / Orchestrator switch */
 .segmented {
   display: inline-flex;
@@ -441,4 +625,13 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+@media (max-width: 1200px) {
+  .board__body {
+    grid-template-columns: 220px minmax(0, 1fr) 260px;
+  }
+  .board__body--closed {
+    grid-template-columns: 220px minmax(0, 1fr) 44px;
+  }
 }

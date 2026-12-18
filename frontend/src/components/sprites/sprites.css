@@ -1,0 +1,52 @@
+/* Pixel characters: frame switching for walk/type cycles and an occasional blink */
+.spr,
+.spr-bust {
+  display: block;
+  image-rendering: pixelated;
+  overflow: visible;
+}
+
+.spr-frame,
+.spr-blink {
+  opacity: 0;
+}
+
+.spr--walk .spr-frame {
+  animation: spr-4 0.64s steps(1, end) infinite;
+}
+.spr--walk .spr-f1 { animation-delay: -0.48s; }
+.spr--walk .spr-f2 { animation-delay: -0.32s; }
+.spr--walk .spr-f3 { animation-delay: -0.16s; }
+
+.spr--type .spr-frame {
+  animation: spr-2 0.36s steps(1, end) infinite;
+}
+.spr--type .spr-f1 { animation-delay: -0.18s; }
+
+.spr-blink {
+  animation: spr-blink 4.2s steps(1, end) infinite;
+}
+
+@keyframes spr-4 {
+  0% { opacity: 1; }
+  25%, 100% { opacity: 0; }
+}
+@keyframes spr-2 {
+  0% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes spr-blink {
+  0% { opacity: 0; }
+  94% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spr-frame,
+  .spr-blink {
+    animation: none !important;
+  }
+  .spr-frame.spr-f0 {
+    opacity: 1;
+  }
+}

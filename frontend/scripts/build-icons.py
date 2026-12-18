@@ -11,7 +11,7 @@ NAMES = [
     "bug_report", "business_center", "calendar_month", "check_circle", "chess_queen", "cloud",
     "cognition", "comment_bank", "database", "deployed_code", "desktop_cloud", "devices_fold",
     "draw_abstract", "drafts", "ear_sound", "finance", "flag", "flowchart", "join", "key_vertical",
-    "lightbulb", "ads_click", "bolt", "badge", "ink_pen",
+    "lightbulb", "ads_click", "bolt", "badge", "ink_pen", "category",
 ]
 
 src = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))

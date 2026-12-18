@@ -27,11 +27,11 @@ export const COLUMNS: { id: TicketStatus; label: string }[] = [
 
 export const PRIORITIES: Priority[] = ["hoch", "mittel", "niedrig"];
 
-export const CONNECTORS: Record<ConnectorId, { label: string; icon: IconName; hint: string }> = {
-  gmail: { label: "Gmail", icon: "attach_email", hint: "Kundenmails und Angebote" },
-  slack: { label: "Slack", icon: "comment_bank", hint: "Kanäle und Threads" },
-  drive: { label: "Google Drive", icon: "desktop_cloud", hint: "Dokumente und Meetingnotizen" },
-  github: { label: "GitHub", icon: "deployed_code", hint: "Repository und Issues" },
-  jira: { label: "Jira", icon: "flowchart", hint: "Bestehende Tickets" },
-  calendar: { label: "Kalender", icon: "calendar_month", hint: "Termine und Meetings" },
+export const CONNECTORS: Record<ConnectorId, { label: string; hint: string }> = {
+  gmail: { label: "Gmail", hint: "Kundenmails und Angebote" },
+  slack: { label: "Slack", hint: "Kanäle und Threads" },
+  drive: { label: "Google Drive", hint: "Dokumente und Meetingnotizen" },
+  github: { label: "GitHub", hint: "Repository und Issues" },
+  jira: { label: "Jira", hint: "Bestehende Tickets" },
+  calendar: { label: "Google Kalender", hint: "Termine und Meetings" },
 };

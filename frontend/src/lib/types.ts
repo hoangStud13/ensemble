@@ -12,6 +12,8 @@ export interface Agent {
   ticketId?: string;
   step?: string;
   files: string[];
+  /** seed of the generated pixel avatar */
+  avatar?: number;
 }
 
 export interface Member {
@@ -67,6 +69,9 @@ export interface BrainDoc {
   title: string;
   content: string;
   sourceId?: string;
+  path?: string;
+  original?: string;
+  ticketId?: string;
   /** confirmed decision from an answered question (F07 → F01) */
   decision?: boolean;
 }
@@ -77,6 +82,9 @@ export interface LogEntry {
   who: string;
   text: string;
   kind: "freigabe" | "antwort" | "zuweisung" | "agent" | "kunde";
+  /** for messages between participants: agent id or "human" */
+  from?: string;
+  to?: string;
 }
 
 export interface CustomerMessage {
@@ -109,4 +117,6 @@ export interface Project {
 export interface User {
   name: string;
   email: string;
+  /** seed of the chosen pixel avatar (profile) */
+  avatar?: number;
 }
