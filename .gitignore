@@ -6,3 +6,13 @@ dist/
 .elasticbeanstalk/
 .claude
 backend/data/
+**/e2e/.results*/
+**/e2e/.shots/
+**/playwright-report/
+.venv/
+__pycache__/
+.certs/
+*.key
+*.pem
+*.pfx
+.env.*.local

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useT } from "../../lib/i18n";
 import { FLOW, FLOW_EDGES, FLOW_EDGE_LABELS, FLOW_NODES, type NodeIcon } from "./mock";
 
 /** Icon tile of a node: neutral, blue (service) or lime (AI). */
@@ -61,11 +62,12 @@ const ICONS: Record<NodeIcon, { tone: "neutral" | "blue" | "lime"; body: ReactNo
 
 /** Backend view: a fixed example architecture as a flow of nodes, clearly marked as an illustration. */
 export function BackendCanvas() {
+  const t = useT();
   return (
     <>
       <div className="ws-flow-scroll">
         <div className="ws-flow" style={{ width: FLOW.width, height: FLOW.height }}>
-          <svg className="ws-flow__edges" width={FLOW.width} height={FLOW.height} role="img" aria-label="Verbindungen zwischen den Nodes">
+          <svg className="ws-flow__edges" width={FLOW.width} height={FLOW.height} role="img" aria-label={t("Verbindungen zwischen den Nodes")}>
             <defs>
               {(["live", "ai"] as const).map((kind) => (
                 <marker key={kind} id={`ws-arrow-${kind}`} orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible">
@@ -83,13 +85,13 @@ export function BackendCanvas() {
                 y2={e.y2}
                 markerEnd={`url(#ws-arrow-${e.kind === "ai" ? "ai" : "live"})`}
               >
-                <title>{e.label}</title>
+                <title>{t(e.label)}</title>
               </line>
             ))}
           </svg>
 
-          <div className="ws-flow__title">{FLOW.title}</div>
-          <div className="ws-flow__subtitle">{FLOW.subtitle}</div>
+          <div className="ws-flow__title">{t(FLOW.title)}</div>
+          <div className="ws-flow__subtitle">{t(FLOW.subtitle)}</div>
 
           {FLOW_NODES.map((n) => {
             const icon = ICONS[n.icon];
@@ -100,9 +102,9 @@ export function BackendCanvas() {
                   {icon.body}
                 </svg>
                 <span>
-                  <b>{n.label}</b>
+                  <b>{t(n.label)}</b>
                   <br />
-                  <span className={`ws-node__sub ${n.subMono ? "ws-mono" : ""}`}>{n.sub}</span>
+                  <span className={`ws-node__sub ${n.subMono ? "ws-mono" : ""}`}>{t(n.sub)}</span>
                 </span>
               </div>
             );
@@ -114,21 +116,21 @@ export function BackendCanvas() {
               className={`ws-flow__label ${l.ai ? "ws-flow__label--ai" : ""}`}
               style={{ left: l.left, top: l.top, width: l.width }}
             >
-              {l.text}
+              {t(l.text)}
             </div>
           ))}
 
           <div className="ws-flow__legend">
-            <span>━ Datenfluss</span>
-            <span>┅ geplant (im Beispiel)</span>
-            <span className="ws-flow__label--ai">━ AI-Pfad</span>
+            <span>━ {t("Datenfluss")}</span>
+            <span>┅ {t("geplant (im Beispiel)")}</span>
+            <span className="ws-flow__label--ai">━ {t("AI-Pfad")}</span>
           </div>
         </div>
       </div>
 
       <p className="ws-flow-note" role="note">
-        Beispiel-Architektur: eine feste Illustration, wie ein Echtzeit-Backend aussehen kann. Sie zeigt nicht den Stand dieses Projekts.
-        Was die Agenten wirklich gebaut haben, steht in der Ansicht Frontend und im Board.
+        {t("Beispiel-Architektur: eine feste Illustration, wie ein Echtzeit-Backend aussehen kann. Sie zeigt nicht den Stand dieses Projekts.")}{" "}
+        {t("Was die Agenten wirklich gebaut haben, steht in der Ansicht Frontend und im Board.")}
       </p>
     </>
   );

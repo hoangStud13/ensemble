@@ -1,13 +1,12 @@
 /* F10: use the workspace palette and adapt to the available panel width. */
 .customer {
   --pad: 22px;
-  --success: #1c6b44;
-  --mint: #ddf3e6;
-  --check: #fffaeb;
-  --check-edge: #f3dfa8;
-  --gold: #6b4a00;
-  --warm: #fff4d6;
-  --violet: #6e56cf;
+  --success: var(--ok-ink);
+  --mint: var(--ok-soft);
+  --check: color-mix(in srgb, var(--warn-soft) 55%, var(--surface));
+  --check-edge: color-mix(in srgb, var(--warn) 34%, var(--border));
+  --gold: var(--warn-ink);
+  --warm: var(--warn-soft);
   max-width: 1200px;
   margin: 0 auto;
   container-type: inline-size;
@@ -28,7 +27,7 @@
 .customer button:hover {background:var(--surface-2)}
 .customer .draft-heading,.customer .comparison-heading,.customer .bar,.customer .info {display:flex;align-items:center;gap:9px}
 .customer .bar {justify-content:space-between;gap:12px}
-.customer .solid {background:var(--accent);color:white;border-radius:8px;padding:0 11px;font-weight:550}
+.customer .solid {background:var(--accent);color:var(--on-accent);border-radius:8px;padding:0 11px;font-weight:550}
 .customer .mut,.customer time,.customer small {font-size:12px;color:var(--muted);line-height:1.5;font-weight:400}
 .customer time {font-variant-numeric:tabular-nums;white-space:nowrap;font-size:11.5px}
 .customer .outline,.customer .solid {min-height:33px;padding:6px 11px;font-size:12px;font-weight:550;border-radius:8px}
@@ -109,7 +108,7 @@
 .customer .tag .icon {height:13px;width:13px;stroke-width:2}
 .customer .waiting {background:var(--warm);color:var(--gold)}
 .customer .okay {color:var(--success);background:var(--mint)}
-.customer .estimate {color:var(--violet);background:#f0edfc}
+.customer .estimate {color:var(--violet-ink);background:var(--violet-soft)}
 .customer .go {color:var(--muted);transition:transform .15s ease-out}
 .customer .quote {display:flex;gap:11px;align-items:center}
 .customer .papericon {width:34px;height:39px;border-radius:7px;background:var(--surface-2);color:var(--accent);display:grid;place-items:center;flex:none}
@@ -186,7 +185,7 @@
 .customer .checklist label {display:flex;align-items:center;font-size:12px;gap:7px;cursor:pointer}
 .customer .checklist input {accent-color:var(--accent);width:15px;height:15px;margin:0}
 .customer .checklist .outline {margin-left:auto;background:var(--accent);border-color:var(--accent);color:var(--surface)}
-.customer .checklist button:disabled {background:#9498a5;color:var(--surface);cursor:default;border-color:#9498a5}
+.customer .checklist button:disabled {background:var(--surface-2);color:var(--muted);cursor:default;border-color:var(--surface-2)}
 .customer .caption {margin:9px 0 0;font-size:11.5px;color:var(--muted);display:block}
 @media(pointer:coarse){.customer .checklist label {min-height:44px}}
 .customer .viewtoggle {margin-left:auto;gap:6px;min-width:106px;min-height:31px;padding:5px 10px;flex:none;color:var(--accent);font-size:12px}
@@ -196,21 +195,21 @@
 .customer .contactsTitle {display:flex;align-items:center;justify-content:space-between;margin:-4px -4px 5px 0;gap:5px}
 .customer .contactsTitle h3 {margin:0}
 .customer .addperson {flex:none;width:29px;height:29px;background:var(--surface-2);border-radius:8px;color:var(--accent)}
-.customer .addperson:hover,.customer .viewtoggle:hover {background:#e9e9e5}
+.customer .addperson:hover,.customer .viewtoggle:hover {background:var(--surface-2)}
 .customer .addperson svg.icon {width:17px;height:17px;stroke-width:2}
 .customer .person span,.customer .minipeople span {overflow-wrap:anywhere}
 .customer .minipeople {flex-wrap:wrap}
 .customer .minipeople button {flex:1 1 95px}
 .customer .contactform {padding:8px 0 16px;margin:0 0 6px;border-bottom:1px solid var(--border);display:grid;gap:10px}
 .customer .contactform label {display:grid;gap:4px;font-size:12px;font-weight:550}
-.customer .contactform input {width:100%;margin:0;padding:8px 9px;background:var(--surface);color:var(--text);font:inherit;font-weight:400;font-size:13px;border:1px solid var(--border);border-radius:7px;line-height:1.35}
-.customer .contactform input::placeholder {color:var(--muted)}
-.customer .contactform input:focus {outline:2px solid var(--accent);outline-offset:1px}
+.customer .contactform :is(input,textarea) {width:100%;margin:0;padding:8px 9px;background:var(--surface);color:var(--text);font:inherit;font-weight:400;font-size:13px;border:1px solid var(--border);border-radius:7px;line-height:1.35}
+.customer .contactform :is(input,textarea)::placeholder {color:var(--muted)}
+.customer .contactform :is(input,textarea):focus {outline:2px solid var(--accent);outline-offset:1px}
 .customer .contactform strong {font-size:13px}
 .customer .contactform .actions {display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:3px;flex-wrap:wrap}
 .customer .actions button {padding:7px 9px;font-size:12px;border-radius:7px}
-.customer .actions .solid {background:var(--accent);color:#fff}
-.customer .actions .solid:hover {background:#303d63}
+.customer .actions .solid {background:var(--accent);color:var(--on-accent)}
+.customer .actions .solid:hover {background:var(--accent-hover)}
 .customer .saved {color:var(--success);display:flex;align-items:center;gap:6px;font-size:12px;margin:8px 0}
 .customer .chronology {margin:0;padding:5px 0 8px;list-style:none}
 .customer .moment {display:grid;width:calc(100% + var(--pad) * 2);margin:0 calc(-1 * var(--pad));padding:0 var(--pad);grid-template-columns:58px 22px minmax(0,1fr) 16px;justify-content:normal;align-items:stretch;gap:12px;text-align:left;border-radius:0}
@@ -266,7 +265,7 @@
  .customer .addperson {width:44px;min-height:44px}
  .customer .viewtoggle,.customer .actions button {min-height:44px}
  .customer .minipeople .addperson {flex:0 0 44px}
- .customer .contactform input {font-size:16px}
+ .customer .contactform :is(input,textarea) {font-size:16px}
 }
 
 .customer .empty {padding: 20px 0; color:var(--muted)}
@@ -278,3 +277,13 @@
 .customer .decision {display:block}
 .customer .when {white-space:nowrap}
 .customer .compact > div:first-of-type {overflow-wrap:anywhere}
+
+.customer .sectionactions {display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.customer .messageform {padding-top:16px}
+.customer .messageform textarea {resize:vertical;min-height:82px}
+.customer .byline,.customer .reviewline {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.customer .draft-actions {display:flex;flex-wrap:wrap;gap:8px}
+.customer .solid:hover:not(:disabled) {background:var(--accent-hover)}
+.customer .sectionactions .viewtoggle {margin-left:0}
+.customer .agent-avatar {flex:none}
+.customer .logos img {background:#fff;border-radius:4px}

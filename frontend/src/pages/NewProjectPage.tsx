@@ -1,19 +1,23 @@
 // Project wizard: name, client, the prompt for the PM agent, context for the Second Brain, and the
 // agent team. On submit the project is created on the server; the PM agent then plans the tickets
 // live on the board.
-import { useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import type { ContextDoc, ProjectCreate } from "../../../shared/api";
 import { AvatarPicker } from "../components/AvatarPicker";
 import { BrandIcon } from "../components/BrandIcon";
 import { Icon } from "../components/Icon";
+import { McpSettings, SettingsGlyph, defaultMcpConfig } from "../components/McpSettings";
+import { RoleIcon } from "../components/RoleIcon";
+import { T } from "../components/T";
 import { Topbar } from "../components/Topbar";
 import { mockConnector, sourceLabel } from "../demo/mockConnector";
 import { api, errorMessage } from "../lib/api";
+import { useT } from "../lib/i18n";
 import { buildAgents, newAgent, uid } from "../lib/plan";
 import { CONNECTORS, ROLES, ROLE_ORDER } from "../lib/roles";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
-import type { Agent, BrainDoc, ConnectorId, Role, Source } from "../lib/types";
+import type { Agent, BrainDoc, ConnectorId, McpConfig, Role, Source } from "../lib/types";
 import "./new-project.css";
 
 const STEPS = ["Projekt & Wissen", "Agententeam"];
@@ -37,7 +41,13 @@ function uniqueTitles(docs: ContextDoc[]): ContextDoc[] {
 
 export function NewProjectPage() {
   const { refreshProjects } = useStore();
+  const t = useT();
   const [step, setStep] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  // every step starts at the top
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [step]);
 
   // Step 1: project and Second Brain
   const [name, setName] = useState("");
@@ -46,6 +56,9 @@ export function NewProjectPage() {
   const [sources, setSources] = useState<Source[]>([]);
   const [brain, setBrain] = useState<BrainDoc[]>([]);
   const [connecting, setConnecting] = useState<ConnectorId[]>([]);
+  /** MCP settings are a local choice in this wizard: connectors are mocked and no token is ever stored or sent. */
+  const [configs, setConfigs] = useState<Partial<Record<ConnectorId, McpConfig>>>({});
+  const [configuring, setConfiguring] = useState<ConnectorId | null>(null);
   const [notes, setNotes] = useState("");
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -72,10 +85,10 @@ export function NewProjectPage() {
     // Connectors are mocked: a short delay, then one sample document.
     setTimeout(() => {
       const { source, doc } = mockConnector(id);
-      setSources((s) => [...s, source]);
+      setSources((s) => [...s, { ...source, config: configs[id] }]);
       setBrain((b) => [...b, doc]);
       setConnecting((c) => c.filter((x) => x !== id));
-    }, 600);
+    }, 900);
   }
 
   async function addFiles(list: FileList | null) {
@@ -91,7 +104,7 @@ export function NewProjectPage() {
         { id: uid(), title: /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.name.replace(/\.[^.]+$/, ""), path: file.name, content, sourceId: source.id },
       ]);
     }
-    if (skipped.length) setFileError(`Nicht übernommen (nur Textdateien bis 200 KB): ${skipped.join(", ")}`);
+    if (skipped.length) setFileError(t("Nicht übernommen (nur Textdateien bis 200 KB): {files}", { files: skipped.join(", ") }));
   }
 
   function onDrop(e: DragEvent) {
@@ -137,9 +150,8 @@ export function NewProjectPage() {
   async function submit() {
     setSubmitting(true);
     setSubmitError(null);
-    const source = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId);
     const context = uniqueTitles(
-      brain.filter((d) => d.content.trim()).map((d) => ({ title: d.title, content: d.content, source: sourceLabel(source(d)) })),
+      brain.filter((d) => d.content.trim()).map((d) => ({ title: d.title, content: d.content, source: sourceLabel(sourceOf(d)) })),
     );
     const input: ProjectCreate = {
       name: name.trim(),
@@ -163,25 +175,33 @@ export function NewProjectPage() {
     }
   }
 
-  const sourceName = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId)?.name ?? "Manuell";
-  const sourceKind = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId)?.kind;
+  const sourceOf = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId);
+  const sourceKind = (doc: BrainDoc) => sourceOf(doc)?.kind;
+  const sourceName = (doc: BrainDoc) => {
+    const src = sourceOf(doc);
+    if (src?.connector) return t(CONNECTORS[src.connector].label);
+    if (src?.kind === "text") return t("Eigene Beschreibung");
+    return src?.name ?? t("Manuell");
+  };
   const totalAgents = ROLE_ORDER.reduce((n, r) => n + counts[r], 0);
   const canContinue = Boolean(name.trim() && description.trim());
 
   return (
     <div className="page">
       <Topbar>
-        <span className="topbar__project">Neues Projekt</span>
+        <span className="topbar__project">
+          <T k="Neues Projekt" />
+        </span>
       </Topbar>
-      <div className="workspace">
+      <div className="workspace" ref={scroller}>
         <main className="container np">
           <div className="page-head">
             <div>
-              <h1>Neues Projekt anlegen</h1>
-              <p className="muted">Auftrag beschreiben, Wissen sammeln, Agententeam wählen. Die Tickets plant danach der PM-Agent.</p>
+              <h1>{t("Neues Projekt anlegen")}</h1>
+              <p className="muted">{t("Auftrag beschreiben, Wissen sammeln, Agententeam wählen. Die Tickets plant danach der PM-Agent.")}</p>
             </div>
             <button className="btn btn--ghost" onClick={() => navigate("/projects")}>
-              Abbrechen
+              <T k="Abbrechen" />
             </button>
           </div>
 
@@ -190,7 +210,7 @@ export function NewProjectPage() {
               <li key={label} className={`np-step${i === step ? " np-step--active" : ""}${i < step ? " np-step--done" : ""}`}>
                 <button disabled={i >= step} onClick={() => setStep(i)}>
                   <span className="np-step__num">{i < step ? <Icon name="check_circle" size={16} /> : i + 1}</span>
-                  {label}
+                  <T k={label} />
                 </button>
               </li>
             ))}
@@ -199,28 +219,25 @@ export function NewProjectPage() {
           {step === 0 && (
             <div className="np-body">
               <section className="card np-section">
-                <h2>Projekt</h2>
+                <h2>{t("Projekt")}</h2>
                 <div className="np-grid">
                   <label className="field">
-                    Projektname *
-                    <input
-                      value={name}
-                      autoFocus
-                      placeholder="z. B. Bistro Wien Reservierung"
-                      onChange={(e) => setName(e.target.value)}
-                    />
+                    {t("Projektname")} *
+                    <input value={name} autoFocus placeholder={t("z. B. Bistro Wien Reservierung")} onChange={(e) => setName(e.target.value)} />
                   </label>
                   <label className="field">
-                    Kunde
-                    <input value={client} placeholder="z. B. Bistro Wien GmbH" onChange={(e) => setClient(e.target.value)} />
+                    {t("Kunde")}
+                    <input value={client} placeholder={t("z. B. Bistro Wien GmbH")} onChange={(e) => setClient(e.target.value)} />
                   </label>
                 </div>
                 <label className="field">
-                  Auftrag an den PM-Agenten *
+                  {t("Auftrag an den PM-Agenten")} *
                   <textarea
                     value={description}
                     rows={5}
-                    placeholder="Was soll gebaut werden? Ziele, Nutzer, Seiten, wichtige Regeln … Der PM-Agent zerlegt diesen Auftrag in Tickets."
+                    placeholder={t(
+                      "Was soll gebaut werden? Ziele, Nutzer, Seiten, wichtige Regeln … Der PM-Agent zerlegt diesen Auftrag in Tickets.",
+                    )}
                     onChange={(e) => setDescription(e.target.value)}
                   />
                 </label>
@@ -228,12 +245,15 @@ export function NewProjectPage() {
 
               <section className="card np-section">
                 <div>
-                  <h2>Quellen für das Second Brain</h2>
-                  <p className="muted np-lead">Alles, was hier landet, wird im Second Brain gespeichert und bei jedem Agenten-Prompt als Kontext mitgeschickt.</p>
+                  <h2>{t("Quellen für das Second Brain")}</h2>
+                  <p className="muted np-lead">
+                    {t("Alles, was hier landet, wird im Second Brain gespeichert und bei jedem Agenten-Prompt als Kontext mitgeschickt.")}
+                  </p>
                 </div>
 
                 <h3 className="np-sub">
-                  <Icon name="join" /> MCP-Connectoren · vorerst Beispieldaten
+                  <Icon name="join" /> <T k="MCP-Connectoren" />
+                  <span className="muted small np-sub__note">{t("Beispieldaten aus Bistro Wien")}</span>
                 </h3>
                 <div className="np-connectors">
                   {(Object.keys(CONNECTORS) as ConnectorId[]).map((id) => {
@@ -241,30 +261,55 @@ export function NewProjectPage() {
                     const src = connectedSource(id);
                     const busy = connecting.includes(id);
                     return (
-                      <button
-                        key={id}
-                        className={`np-connector${src ? " np-connector--on" : ""}`}
-                        onClick={() => toggleConnector(id)}
-                        disabled={busy}
-                        title={src ? "Klicken zum Trennen" : "Beispiel laden"}
-                      >
-                        <BrandIcon id={id} size={22} />
-                        <span className="np-connector__text">
-                          <strong>{c.label}</strong>
-                          <span className="muted small">{c.hint}</span>
-                        </span>
-                        <span className={`badge${src ? " badge--ok" : ""}`}>
-                          {busy ? "lade…" : src ? `Demo geladen` : "Beispiel laden"}
-                        </span>
-                      </button>
+                      <div key={id} className={`np-connector${src ? " np-connector--on" : ""}${busy ? " np-connector--busy" : ""}`}>
+                        <button
+                          className="np-connector__main"
+                          onClick={() => toggleConnector(id)}
+                          disabled={busy}
+                          aria-busy={busy}
+                          title={src ? t("Klicken zum Trennen") : t("Beispiel laden")}
+                        >
+                          <BrandIcon id={id} size={22} />
+                          <span className="np-connector__text">
+                            <strong>
+                              <T k={c.label} />
+                            </strong>
+                            <span className="muted small np-connector__hint">{configs[id]?.scope || <T k={c.hint} />}</span>
+                          </span>
+                          <span className={`badge${src ? " badge--ok" : ""}`}>
+                            {busy && <span className="spinner" aria-hidden="true" />}
+                            <T k={busy ? "Verbinde" : src ? "Verbunden" : "Verbinden"} />
+                          </span>
+                        </button>
+                        <button
+                          className="np-connector__cfg"
+                          onClick={() => setConfiguring(id)}
+                          aria-label={t("{name} konfigurieren", { name: t(c.label) })}
+                          title={t("Einstellungen")}
+                        >
+                          <SettingsGlyph />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
+                {configuring && (
+                  <McpSettings
+                    id={configuring}
+                    config={configs[configuring] ?? defaultMcpConfig()}
+                    onClose={() => setConfiguring(null)}
+                    onSave={(config) => {
+                      setConfigs((all) => ({ ...all, [configuring]: config }));
+                      setSources((all) => all.map((x) => (x.connector === configuring ? { ...x, config } : x)));
+                      setConfiguring(null);
+                    }}
+                  />
+                )}
 
                 <div className="np-grid">
                   <div>
                     <h3 className="np-sub">
-                      <Icon name="arrow_upload_progress" /> Dateien hochladen
+                      <Icon name="arrow_upload_progress" /> <T k="Dateien hochladen" />
                     </h3>
                     <label
                       className={`np-drop${dragging ? " np-drop--over" : ""}`}
@@ -277,9 +322,9 @@ export function NewProjectPage() {
                     >
                       <Icon name="attach_file" size={26} />
                       <span>
-                        Dateien hierher ziehen oder <u>auswählen</u>
+                        {t("Dateien hierher ziehen oder")} <u>{t("auswählen")}</u>
                       </span>
-                      <span className="muted small">Textdateien: {ACCEPT.join(", ")}</span>
+                      <span className="muted small">{t("Textdateien: {types}", { types: ACCEPT.join(", ") })}</span>
                       <input
                         type="file"
                         multiple
@@ -293,17 +338,17 @@ export function NewProjectPage() {
                   </div>
                   <div className="np-notes">
                     <h3 className="np-sub">
-                      <Icon name="ink_pen" /> Selbst beschreiben
+                      <Icon name="ink_pen" /> <T k="Selbst beschreiben" />
                     </h3>
                     <label className="field">
                       <textarea
                         value={notes}
-                        placeholder="Regeln, Beschlüsse, Kontext… z. B. „Ab 13 Gästen Telefonnummer anzeigen.“"
+                        placeholder={t("Regeln, Beschlüsse, Kontext… z. B. „Ab 13 Gästen Telefonnummer anzeigen.“")}
                         onChange={(e) => setNotes(e.target.value)}
                       />
                     </label>
                     <button className="btn btn--sm" disabled={!notes.trim()} onClick={addNotes}>
-                      + Als Notiz übernehmen
+                      + <T k="Als Notiz übernehmen" />
                     </button>
                   </div>
                 </div>
@@ -315,24 +360,42 @@ export function NewProjectPage() {
                   <h2>
                     <Icon name="cognition" /> Second Brain
                   </h2>
-                  <span className="badge">{brain.length} Einträge</span>
+                  <span className="badge">
+                    <T k={brain.length === 1 ? "{n} Eintrag" : "{n} Einträge"} vars={{ n: brain.length }} />
+                  </span>
                 </div>
                 {brain.length === 0 ? (
-                  <p className="muted np-empty">Noch keine Quellen. Verbinde einen Connector, lade Dateien hoch oder beschreibe das Projekt selbst.</p>
+                  <p className="muted np-empty">
+                    {t("Noch keine Quellen. Verbinde einen Connector, lade Dateien hoch oder beschreibe das Projekt selbst.")}
+                  </p>
                 ) : (
                   <ul className="np-list">
-                    {brain.map((d) => (
-                      <li key={d.id} className="np-list__item">
-                        <Icon name={sourceKind(d) === "mcp" ? "join" : sourceKind(d) === "upload" ? "attach_file" : "ink_pen"} />
-                        <span className="np-list__title">{d.title}</span>
-                        <span className="muted small">{sourceName(d)}</span>
-                        {sourceKind(d) !== "mcp" && (
-                          <button className="btn btn--ghost btn--sm" onClick={() => removeDoc(d)} aria-label="Entfernen">
-                            ×
-                          </button>
-                        )}
-                      </li>
-                    ))}
+                    {brain.map((d) => {
+                      const connector = sourceOf(d)?.connector;
+                      return (
+                        <li key={d.id} className="np-list__item">
+                          {connector ? (
+                            <BrandIcon id={connector} size={22} />
+                          ) : (
+                            <span className="np-list__kind" title={sourceKind(d) === "upload" ? t("Hochgeladene Datei") : t("Eigene Notiz")}>
+                              <Icon name={sourceKind(d) === "upload" ? "attach_file" : "ink_pen"} size={18} />
+                            </span>
+                          )}
+                          <span className="np-list__title">{d.title}</span>
+                          <span className="muted small">{sourceName(d)}</span>
+                          {sourceKind(d) !== "mcp" && (
+                            <button
+                              className="btn btn--ghost btn--sm"
+                              onClick={() => removeDoc(d)}
+                              aria-label={t("Entfernen")}
+                              title={t("Entfernen")}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>
@@ -344,36 +407,43 @@ export function NewProjectPage() {
               <section className="card np-section">
                 <div className="row np-between">
                   <div>
-                    <h2>Software-Factory-Team</h2>
-                    <p className="muted np-lead">Standardteam aus PM, Frontend, Backend und QA. Die Anzahl kannst du anpassen.</p>
+                    <h2>{t("Software-Factory-Team")}</h2>
+                    <p className="muted np-lead">{t("Standardteam aus PM, Frontend, Backend und QA. Die Anzahl kannst du anpassen.")}</p>
                   </div>
-                  <span className="badge">{totalAgents} Agenten</span>
+                  <span className="badge">
+                    <T k="{n} Agenten" vars={{ n: totalAgents }} />
+                  </span>
                 </div>
                 <div className="np-roles">
                   {ROLE_ORDER.map((role) => {
                     const r = ROLES[role];
                     return (
                       <div key={role} className="np-role">
-                        <span className="role-dot np-role__icon" style={{ background: r.color }}>
-                          <Icon name={r.icon} size={18} />
-                        </span>
-                        <h3>{r.label}-Agent</h3>
-                        <p className="muted small">{r.duty}</p>
+                        <RoleIcon role={role} size={34} className="np-role__icon" />
+                        <h3>
+                          <T k="{role}-Agent" vars={{ role: r.label }} />
+                        </h3>
+                        <p className="muted small">{t(r.duty)}</p>
+                        {role === "pm" && <span className="muted small">{t("immer genau einer")}</span>}
                         <div className="np-counter">
-                          <button className="btn btn--sm" disabled={counts[role] <= 1} onClick={() => changeCount(role, -1)} aria-label="Weniger">
+                          <button
+                            className="btn btn--sm"
+                            disabled={counts[role] <= 1}
+                            onClick={() => changeCount(role, -1)}
+                            aria-label={t("Weniger")}
+                          >
                             −
                           </button>
-                          <span>{counts[role]}</span>
+                          <span className="np-counter__n">{counts[role]}</span>
                           <button
                             className="btn btn--sm"
                             disabled={counts[role] >= MAX_COUNT[role]}
                             onClick={() => changeCount(role, 1)}
-                            aria-label="Mehr"
+                            aria-label={t("Mehr")}
                           >
                             +
                           </button>
                         </div>
-                        {role === "pm" && <span className="muted small">immer genau einer</span>}
                       </div>
                     );
                   })}
@@ -382,8 +452,8 @@ export function NewProjectPage() {
 
               <section className="card np-section">
                 <div>
-                  <h2>Dein Team</h2>
-                  <p className="muted np-lead">Gib jedem Agenten einen Namen und wähle sein Aussehen. Alle im Projekt sehen dasselbe Team.</p>
+                  <h2>{t("Dein Team")}</h2>
+                  <p className="muted np-lead">{t("Gib jedem Agenten einen Namen und wähle sein Aussehen. Alle im Projekt sehen dasselbe Team.")}</p>
                 </div>
                 <div className="np-crew">
                   {ROLE_ORDER.flatMap((role) => crew.filter((a) => a.role === role)).map((a) => (
@@ -395,10 +465,11 @@ export function NewProjectPage() {
               <div className="np-hint">
                 <Icon name="lightbulb" />
                 <div>
-                  <strong>Was nach dem Anlegen passiert</strong>
+                  <strong>{t("Was nach dem Anlegen passiert")}</strong>
                   <p className="muted">
-                    Der PM-Agent liest Auftrag und Second Brain und zerlegt das Projekt in Tickets. Du siehst die Planung live auf dem
-                    Board, kannst Rückfragen beantworten und lädst dein Team per Link ein.
+                    {t(
+                      "Der PM-Agent liest Auftrag und Second Brain und zerlegt das Projekt in Tickets. Du siehst die Planung live auf dem Board, kannst Rückfragen beantworten und lädst dein Team per Link ein.",
+                    )}
                   </p>
                 </div>
               </div>
@@ -407,29 +478,29 @@ export function NewProjectPage() {
 
           <footer className="np-footer">
             <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>
-              Zurück
+              <T k="Zurück" />
             </button>
             <span className="muted small">
-              Schritt {step + 1} von {STEPS.length}
+              <T k="Schritt {n} von {total}" vars={{ n: step + 1, total: STEPS.length }} />
             </span>
             {step < STEPS.length - 1 ? (
               <button
                 className="btn btn--primary"
                 disabled={!canContinue}
-                title={canContinue ? undefined : "Projektname und Auftrag fehlen noch"}
+                title={canContinue ? undefined : t("Projektname und Auftrag fehlen noch")}
                 onClick={() => setStep(step + 1)}
               >
-                Weiter
+                <T k="Weiter" />
               </button>
             ) : (
               <button className="btn btn--ok" disabled={!canContinue || submitting} onClick={() => void submit()}>
-                <Icon name="bolt" /> {submitting ? "Wird angelegt …" : "Projekt anlegen"}
+                <Icon name="bolt" /> <T k={submitting ? "Wird angelegt …" : "Projekt anlegen"} />
               </button>
             )}
           </footer>
           {submitError && (
             <p className="form-error np-submit-error" role="alert">
-              Projekt konnte nicht angelegt werden: {submitError}
+              {t("Projekt konnte nicht angelegt werden: {error}", { error: submitError })}
             </p>
           )}
         </main>
@@ -437,4 +508,3 @@ export function NewProjectPage() {
     </div>
   );
 }
-

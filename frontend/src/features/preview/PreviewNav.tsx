@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react";
+import { T } from "../../components/T";
+import { useT } from "../../lib/i18n";
 import { Glyph } from "./glyphs";
 import type { OutlineItem } from "./inspect";
 
@@ -11,7 +13,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
           <span className={`ws-caret ${open ? "" : "ws-caret--closed"}`}>
             <Glyph.Caret open={false} />
           </span>
-          {title}
+          <T k={title} />
         </button>
       </h2>
       {open && children}
@@ -36,10 +38,11 @@ interface Props {
 
 /** Left column of the frontend view: the pages the agents built, the sections of the open page, the other files. */
 export function PreviewNav({ collapsed, onCollapse, files, page, onOpen, outline, selectedId, onFocus }: Props) {
+  const t = useT();
   if (collapsed) {
     return (
-      <aside className="ws-nav ws-nav--rail" aria-label="Seiten und Dateien">
-        <button type="button" className="ws-nav__toggle" aria-label="Navigation ausklappen" onClick={() => onCollapse(false)}>
+      <aside className="ws-nav ws-nav--rail" aria-label={t("Seiten und Dateien")}>
+        <button type="button" className="ws-nav__toggle" aria-label={t("Navigation ausklappen")} onClick={() => onCollapse(false)}>
           <Glyph.Panel collapsed />
         </button>
       </aside>
@@ -50,16 +53,16 @@ export function PreviewNav({ collapsed, onCollapse, files, page, onOpen, outline
   const others = files.filter((f) => !f.endsWith(".html"));
 
   return (
-    <aside className="ws-nav" aria-label="Seiten und Dateien">
+    <aside className="ws-nav" aria-label={t("Seiten und Dateien")}>
       <div className="ws-nav__top">
-        <span>Navigation</span>
-        <button type="button" className="ws-nav__toggle" aria-label="Navigation einklappen" onClick={() => onCollapse(true)}>
+        <span>{t("Navigation")}</span>
+        <button type="button" className="ws-nav__toggle" aria-label={t("Navigation einklappen")} onClick={() => onCollapse(true)}>
           <Glyph.Panel collapsed={false} />
         </button>
       </div>
 
       <Section title="Seiten">
-        {pages.length === 0 && <p className="ws-nav__empty">Noch keine Seite gebaut.</p>}
+        {pages.length === 0 && <p className="ws-nav__empty">{t("Noch keine Seite gebaut.")}</p>}
         {pages.map((f) => (
           <button
             type="button"
@@ -75,7 +78,7 @@ export function PreviewNav({ collapsed, onCollapse, files, page, onOpen, outline
 
       {pages.length > 0 && (
         <Section title="Ebenen">
-          {outline.length === 0 && <p className="ws-nav__empty">Keine Abschnitte erkannt.</p>}
+          {outline.length === 0 && <p className="ws-nav__empty">{t("Keine Abschnitte erkannt.")}</p>}
           {outline.map((item) => (
             <button
               type="button"

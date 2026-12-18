@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import type { BuildPhase } from "../../../shared/build";
 import { Icon } from "../components/Icon";
+import { T } from "../components/T";
 import { Topbar } from "../components/Topbar";
 import { demoLocal, demoProjectInput } from "../demo/seed";
 import { api, errorMessage } from "../lib/api";
+import { useT } from "../lib/i18n";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
 
+/** German i18n keys, translated where they are shown. */
 const PHASE_LABEL: Record<BuildPhase, string> = {
   planning: "PM plant",
   setup: "Vorbereitung",
@@ -25,6 +28,7 @@ const PHASE_BADGE: Record<BuildPhase, string> = {
 
 export function ProjectsPage() {
   const { projects, projectsStatus, projectsError, refreshProjects, updateLocal, user } = useStore();
+  const t = useT();
   const [creating, setCreating] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
 
@@ -54,15 +58,20 @@ export function ProjectsPage() {
       <main className="container">
         <div className="page-head">
           <div>
-            <h1>Projekte</h1>
-            <p className="muted">Hallo {user?.name}. Wähle ein Projekt oder lege ein neues an.</p>
+            <h1>{t("Projekte")}</h1>
+            <p className="muted">{t("Hallo {name}. Wähle ein Projekt oder lege ein neues an.", { name: user?.name ?? "" })}</p>
           </div>
           <div className="row">
-            <button className="btn btn--ghost" onClick={createDemo} disabled={creating} title="Legt das Beispielprojekt mit Projektwissen auf dem Server an">
-              <Icon name="autorenew" /> {creating ? "Lege an …" : "Demo-Projekt Bistro Wien anlegen"}
+            <button
+              className="btn btn--ghost"
+              onClick={createDemo}
+              disabled={creating}
+              title={t("Legt das Beispielprojekt mit Projektwissen auf dem Server an")}
+            >
+              <Icon name="autorenew" /> <T k={creating ? "Lege an …" : "Demo-Projekt Bistro Wien anlegen"} />
             </button>
             <button className="btn btn--primary" onClick={() => navigate("/new")}>
-              + Neues Projekt
+              + <T k="Neues Projekt" />
             </button>
           </div>
         </div>
@@ -72,28 +81,29 @@ export function ProjectsPage() {
             {demoError ?? projectsError}{" "}
             {projectsStatus === "error" && (
               <button className="btn btn--sm" onClick={() => void refreshProjects()}>
-                Erneut versuchen
+                <T k="Erneut versuchen" />
               </button>
             )}
           </p>
         )}
 
-        {projectsStatus === "loading" && projects.length === 0 && <p className="muted">Projekte werden geladen …</p>}
+        {projectsStatus === "loading" && projects.length === 0 && <p className="muted">{t("Projekte werden geladen …")}</p>}
 
         {projectsStatus === "ready" && projects.length === 0 && (
           <div className="card projects-empty">
             <Icon name="business_center" size={28} />
-            <h2>Noch keine Projekte</h2>
+            <h2>{t("Noch keine Projekte")}</h2>
             <p className="muted">
-              Lege ein neues Projekt an oder starte mit dem Demo-Projekt Bistro Wien. Wurdest du eingeladen? Öffne einfach den
-              Einladungslink.
+              {t(
+                "Lege ein neues Projekt an oder starte mit dem Demo-Projekt Bistro Wien. Wurdest du eingeladen? Öffne einfach den Einladungslink.",
+              )}
             </p>
             <div className="row">
               <button className="btn" onClick={createDemo} disabled={creating}>
-                Demo-Projekt anlegen
+                <T k="Demo-Projekt anlegen" />
               </button>
               <button className="btn btn--primary" onClick={() => navigate("/new")}>
-                + Neues Projekt
+                + <T k="Neues Projekt" />
               </button>
             </div>
           </div>
@@ -113,24 +123,35 @@ export function ProjectsPage() {
                       <h3>{p.name}</h3>
                       <span className="muted small">{p.client}</span>
                     </div>
-                    <span className={`badge ${PHASE_BADGE[p.phase]}`}>{PHASE_LABEL[p.phase]}</span>
+                    <span className={`badge ${PHASE_BADGE[p.phase]}`}>
+                      <T k={PHASE_LABEL[p.phase]} />
+                    </span>
                   </div>
                   <p className="project-card__desc">{p.description}</p>
-                  <div className="project-card__progress" aria-label={`${p.ticketsDone} von ${p.tickets} Tickets erledigt`}>
+                  <div
+                    className="project-card__progress"
+                    aria-label={t("{done} von {total} Tickets erledigt", { done: p.ticketsDone, total: p.tickets })}
+                  >
                     <span style={{ width: `${progress}%` }} />
                   </div>
                   <div className="project-card__meta">
                     <span>
-                      {p.tickets ? `${p.ticketsDone}/${p.tickets} Tickets erledigt` : p.phase === "planning" ? "Tickets werden geplant" : "Noch keine Tickets"}
+                      {p.tickets ? (
+                        <T k="{done}/{total} Tickets erledigt" vars={{ done: p.ticketsDone, total: p.tickets }} />
+                      ) : p.phase === "planning" ? (
+                        t("Tickets werden geplant")
+                      ) : (
+                        t("Noch keine Tickets")
+                      )}
                     </span>
                     <span className="row">
                       {p.agentsWorking > 0 && (
                         <span className="badge badge--ok">
-                          {p.agentsWorking} {p.agentsWorking === 1 ? "Agent arbeitet" : "Agenten arbeiten"}
+                          <T k={p.agentsWorking === 1 ? "{n} Agent arbeitet" : "{n} Agenten arbeiten"} vars={{ n: p.agentsWorking }} />
                         </span>
                       )}
-                      <span className="badge" title="Mitglieder">
-                        {p.members} {p.members === 1 ? "Person" : "Personen"}
+                      <span className="badge" title={t("Mitglieder")}>
+                        <T k={p.members === 1 ? "{n} Person" : "{n} Personen"} vars={{ n: p.members }} />
                       </span>
                     </span>
                   </div>
@@ -140,7 +161,7 @@ export function ProjectsPage() {
 
             <button className="card project-card project-card--new" onClick={() => navigate("/new")}>
               <span className="big-plus">+</span>
-              Neues Projekt anlegen
+              <T k="Neues Projekt anlegen" />
             </button>
           </div>
         )}

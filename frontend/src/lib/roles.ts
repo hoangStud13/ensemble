@@ -1,11 +1,11 @@
-import type { IconName } from "../components/icons";
 import type { AgentStatus, ConnectorId, Priority, Role, TicketStatus } from "./types";
 
-export const ROLES: Record<Role, { label: string; icon: IconName; color: string; duty: string }> = {
-  pm: { label: "PM", icon: "chess_queen", color: "#6e56cf", duty: "Plant, zerlegt Aufgaben, entwirft Kundenantworten" },
-  frontend: { label: "Frontend", icon: "draw_abstract", color: "#0090ff", duty: "Setzt Oberfläche und Interaktion um" },
-  backend: { label: "Backend", icon: "database", color: "#e5484d", duty: "Setzt Logik, Daten und Schnittstellen um" },
-  qa: { label: "QA", icon: "bug_report", color: "#30a46c", duty: "Prüft gegen vereinbarte Kriterien, gibt Testbericht zurück" },
+// colors keep a text contrast of at least 3 on light and dark surfaces (used as text, too)
+export const ROLES: Record<Role, { label: string; color: string; duty: string }> = {
+  pm: { label: "PM", color: "#7d65da", duty: "Plant, zerlegt Aufgaben, entwirft Kundenantworten" },
+  frontend: { label: "Frontend", color: "#1f86e6", duty: "Setzt Oberfläche und Interaktion um" },
+  backend: { label: "Backend", color: "#e5484d", duty: "Setzt Logik, Daten und Schnittstellen um" },
+  qa: { label: "QA", color: "#2c9860", duty: "Prüft gegen vereinbarte Kriterien, gibt Testbericht zurück" },
 };
 
 export const ROLE_ORDER: Role[] = ["pm", "frontend", "backend", "qa"];

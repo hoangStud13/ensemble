@@ -10,6 +10,7 @@ import { BuildRunner } from "./build/runner";
 import { ProjectStore } from "./build/store";
 import { config } from "./config/env";
 import { createStaticHandler } from "./http/static";
+import { handleVoiceSession } from "./http/voice";
 import { createStorage } from "./storage";
 
 // In production one process serves the built frontend, the API and the event streams on the same port.
@@ -26,7 +27,7 @@ const auth = new AuthService(storage);
 const authApi = createAuthApi({ auth, invites: new InviteService(storage), store: projects, runner });
 const buildApi = createBuildApi(projects, runner, auth);
 
-const server = createServer(createApp({ authApi, buildApi, serveStatic }));
+const server = createServer(createApp({ authApi, buildApi, voiceApi: (req, res) => void handleVoiceSession(req, res), serveStatic }));
 
 server.listen(config.port, () => {
   console.log(`Server on http://localhost:${config.port}`);

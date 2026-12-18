@@ -60,14 +60,14 @@
 
 
 .md .wikilink {
-  color: #6e56cf;
+  color: var(--violet);
   font-weight: 500;
   text-decoration: none;
-  border-bottom: 1px solid rgb(110 86 207 / 0.3);
+  border-bottom: 1px solid color-mix(in srgb, var(--violet) 35%, transparent);
 }
 
 .md .wikilink:hover {
-  border-bottom-color: #6e56cf;
+  border-bottom-color: var(--violet);
 }
 
 .md .wikilink--missing {

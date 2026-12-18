@@ -11,7 +11,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
     "@aws-sdk/client-s3": "^3.1193.0",
-    "ensemble": "file:.."
+    "ensemble": "file:..",
+    "livekit-server-sdk": "^2.21.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

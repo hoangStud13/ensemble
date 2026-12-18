@@ -165,7 +165,7 @@
   display: grid;
   place-items: center;
   flex: 0 0 26px;
-  color: #475064;
+  color: var(--muted);
 }
 
 .brain__origin {
@@ -318,7 +318,7 @@
 .segmented button.is-on {
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  box-shadow: var(--shadow);
 }
 
 
@@ -370,10 +370,16 @@
   margin-right: 6px;
 }
 
+/* same look as wikilinks in the note body */
 .props .wikilink {
-  color: var(--accent);
+  color: var(--violet);
   font-weight: 500;
   text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--violet) 35%, transparent);
+}
+
+.props .wikilink:hover {
+  border-bottom-color: var(--violet);
 }
 
 .props .wikilink--missing {
@@ -541,4 +547,103 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+}
+
+.brain__connector-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.brain__connector:disabled {
+  cursor: progress;
+}
+
+.brain__connector-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brain__cfg {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.brain__cfg:hover {
+  color: var(--text);
+}
+
+/* derived (automatically detected) pages */
+.brain__auto {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.badge.badge--auto {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+/* Project overview */
+.brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 56px);
+  align-items: start;
+  padding: clamp(18px, 2.3vw, 38px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.brief h2, .brief__meta, .brief__refs, .brief__source {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.brief h2 {
+  margin: 0 0 14px;
+  font-size: 19px;
+  letter-spacing: -.025em;
+}
+.brief h2:not(:first-child) { margin-top: 20px; font-size: 17px }
+.brief h2 span {
+  font-size: 12px;
+  background: var(--surface-2);
+  border-radius: 6px;
+  padding: 3px 7px;
+}
+.brief__entry { padding: 18px 0; border-top: 1px solid var(--border); line-height: 1.55 }
+.brief__entry h3 { font-size: 15px; line-height: 1.45; margin: 0 0 8px }
+.brief__entry p { margin: 6px 0 }
+.brief__entry .md { font-size: 14px }
+.brief__entry .md table { margin-block: 14px }
+.brief__entry .md td:first-child { font-weight: 600 }
+.brief__entry .brief__meta { color: var(--muted); font-size: 13px; margin: 0 0 9px }
+.brief__refs { margin-top: 14px; gap: 7px 14px }
+.brief__source, .brief summary {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.brief__source { background: transparent; border: 0; gap: 5px; text-align: left; padding: 2px 0 }
+.brief__source:hover, .brief summary:hover { text-decoration: underline }
+.brief details { margin-top: 12px }
+.brief details:not([open]) button { display: none }
+.brief details button { display: block; white-space: normal; margin-top: 6px; text-align: left }
+@media (max-width: 1050px) {
+  .brief { grid-template-columns: minmax(0, 1fr) }
 }

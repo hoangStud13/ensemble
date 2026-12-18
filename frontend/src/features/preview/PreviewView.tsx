@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { InviteDialog } from "../../components/InviteDialog";
+import { T } from "../../components/T";
+import { useT } from "../../lib/i18n";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { BackendCanvas } from "./BackendCanvas";
 import { useBuild } from "../../lib/build";
@@ -34,7 +36,7 @@ const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
 };
 
 /**
- * Preview tab after the workspace design, in a light theme. Frontend: the static page the agents
+ * Preview tab after the workspace design, in the light or dark theme. Frontend: the static page the agents
  * built, live from the server, with notes, confirmation and questions. Backend: a fixed example
  * architecture (mock.ts), labelled as such; nothing in it comes from the project.
  */
@@ -47,7 +49,8 @@ export function PreviewView({ project }: TabProps) {
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [playing, setPlaying] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const { status, state, me, meId } = useBuild();
+  const { status, state } = useBuild();
+  const t = useT();
 
   // The page in the frame: the one picked on the left, as long as the site still has it.
   const files = state?.site?.files ?? [];
@@ -106,10 +109,12 @@ export function PreviewView({ project }: TabProps) {
       <header className="ws-bar">
         <div className="ws-bar__left">
           <span className="ws-bar__brand">{project.name}</span>
-          <span className="ws-muted">· {view === "frontend" ? "Website" : "Beispiel-Architektur"}</span>
+          <span className="ws-muted">
+            · <T k={view === "frontend" ? "Website" : "Beispiel-Architektur"} />
+          </span>
         </div>
 
-        <nav className="ws-switch" aria-label="Ansicht wechseln">
+        <nav className="ws-switch" aria-label={t("Ansicht wechseln")}>
           <button type="button" className={view === "frontend" ? "ws-switch--on" : ""} aria-current={view === "frontend" ? "page" : undefined} onClick={() => switchView("frontend")}>
             <Glyph.Frontend />
             Frontend
@@ -121,22 +126,20 @@ export function PreviewView({ project }: TabProps) {
         </nav>
 
         <div className="ws-bar__right">
-          {view === "frontend" ? (
-            <>
-              <PresenceMenu state={state} me={me} meId={meId} />
-              <button
-                type="button"
-                className={`ws-play ${playing ? "ws-play--on" : ""}`}
-                aria-label={playing ? "Vorschau beenden" : "Vorschau abspielen"}
-                aria-pressed={playing}
-                onClick={() => setPlaying((v) => !v)}
-              >
-                {playing ? <Glyph.Stop /> : <Glyph.Play />}
-              </button>
-            </>
-          ) : null}
-          <button type="button" className="ws-share" title="Einladungslink für neue Mitglieder" onClick={() => setSharing(true)}>
-            Teilen
+          <PresenceMenu status={status} state={state} />
+          {view === "frontend" && (
+            <button
+              type="button"
+              className={`ws-play ${playing ? "ws-play--on" : ""}`}
+              aria-label={t(playing ? "Vorschau beenden" : "Vorschau abspielen")}
+              aria-pressed={playing}
+              onClick={() => setPlaying((v) => !v)}
+            >
+              {playing ? <Glyph.Stop /> : <Glyph.Play />}
+            </button>
+          )}
+          <button type="button" className="ws-share" title={t("Einladungslink für neue Mitglieder")} onClick={() => setSharing(true)}>
+            <T k="Teilen" />
           </button>
         </div>
       </header>
@@ -151,29 +154,29 @@ export function PreviewView({ project }: TabProps) {
             </div>
           </div>
 
-          <div className="ws-dock" role="toolbar" aria-label="Werkzeuge">
-            {TOOLS[view].map((t) => (
+          <div className="ws-dock" role="toolbar" aria-label={t("Werkzeuge")}>
+            {TOOLS[view].map(({ id, label, icon }) => (
               <button
-                key={t.id}
+                key={id}
                 type="button"
-                className={`ws-tool ${tool === t.id ? "ws-tool--on" : ""}`}
-                aria-label={t.label}
-                aria-pressed={tool === t.id}
-                title={t.label}
-                onClick={() => pickTool(t.id)}
+                className={`ws-tool ${tool === id ? "ws-tool--on" : ""}`}
+                aria-label={t(label)}
+                aria-pressed={tool === id}
+                title={t(label)}
+                onClick={() => pickTool(id)}
               >
-                {t.icon}
+                {icon}
               </button>
             ))}
             {TOOLS[view].length > 0 && <span className="ws-dock__sep" />}
             <div className="ws-zoomer" role="group" aria-label="Zoom">
-              <button type="button" aria-label="Verkleinern" title="Verkleinern" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => stepZoom(z, -1))}>
+              <button type="button" aria-label={t("Verkleinern")} title={t("Verkleinern")} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => stepZoom(z, -1))}>
                 −
               </button>
-              <button type="button" className="ws-zoomer__value" aria-label={`Zoom ${zoom} Prozent, auf 100 Prozent zurücksetzen`} title="Auf 100 % zurücksetzen" onClick={() => setZoom(100)}>
+              <button type="button" className="ws-zoomer__value" aria-label={t("Zoom {n} Prozent, zurücksetzen", { n: zoom })} title={t("Auf 100 % zurücksetzen")} onClick={() => setZoom(100)}>
                 {zoom}%
               </button>
-              <button type="button" aria-label="Vergrößern" title="Vergrößern" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => stepZoom(z, 1))}>
+              <button type="button" aria-label={t("Vergrößern")} title={t("Vergrößern")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => stepZoom(z, 1))}>
                 +
               </button>
             </div>

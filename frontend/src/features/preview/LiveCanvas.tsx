@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { BuildState } from "../../../../shared/build";
 import type { BuildStatus } from "../../lib/build";
 import { API_BASE } from "../../lib/config";
+import { useT } from "../../lib/i18n";
 import { parseInspectorMessage, type FocusRequest, type OutlineItem, type Selection } from "./inspect";
 
 interface Props {
@@ -40,6 +41,7 @@ export function LiveCanvas({ status, state, page, playing, selectMode, focus, cl
   const modeRef = useRef(selectMode);
   modeRef.current = selectMode;
   const handlers = useRef({ onOutline, onSelect });
+  const t = useT();
   handlers.current = { onOutline, onSelect };
 
   // The page reports its sections after every load and change; each report gets the current mode back.
@@ -67,21 +69,21 @@ export function LiveCanvas({ status, state, page, playing, selectMode, focus, cl
 
   if (!state) {
     return status === "offline" ? (
-      <Placeholder title="Server nicht erreichbar" text="Die Vorschau braucht den Ensemble-Server. Die Verbindung wird automatisch neu aufgebaut." />
+      <Placeholder title={t("Server nicht erreichbar")} text={t("Die Vorschau braucht den Ensemble-Server. Die Verbindung wird automatisch neu aufgebaut.")} />
     ) : (
-      <Placeholder title="Verbinde …" text="Der Projektzustand wird geladen." />
+      <Placeholder title={t("Verbinde …")} text={t("Der Projektzustand wird geladen.")} />
     );
   }
 
   if (!state.site || !state.site.files.includes(page)) {
     if (state.phase === "planning") {
       const pm = state.team.find((a) => a.role === "pm");
-      return <Placeholder title="Der PM plant" text={pm?.step ? `${pm.name}: ${pm.step}` : "Der PM-Agent zerlegt den Projektkontext in Tickets. Danach kann das Team starten."} />;
+      return <Placeholder title={t("Der PM plant")} text={pm?.step ? `${pm.name}: ${pm.step}` : t("Der PM-Agent zerlegt den Projektkontext in Tickets. Danach kann das Team starten.")} />;
     }
     return state.phase === "building" ? (
-      <Placeholder title="Das Team arbeitet" text="Sobald die erste Datei fertig ist, erscheint die Seite hier und aktualisiert sich nach jedem Schritt." />
+      <Placeholder title={t("Das Team arbeitet")} text={t("Sobald die erste Datei fertig ist, erscheint die Seite hier und aktualisiert sich nach jedem Schritt.")} />
     ) : (
-      <Placeholder title="Noch nichts gebaut" text="Lade oben die Unterlagen des Kunden hoch und starte das Team. Die Seite entsteht dann hier, Schritt für Schritt." />
+      <Placeholder title={t("Noch nichts gebaut")} text={t("Lade oben die Unterlagen des Kunden hoch und starte das Team. Die Seite entsteht dann hier, Schritt für Schritt.")} />
     );
   }
 
@@ -95,16 +97,16 @@ export function LiveCanvas({ status, state, page, playing, selectMode, focus, cl
       <div className="ws-frame__bar">
         <span className="ws-mono">{page}</span>
         <span className="ws-muted">
-          Version {state.iteration} · Stand {state.site.version}
+          {t("Version {n} · Stand {v}", { n: state.iteration, v: state.site.version })}
         </span>
         {state.phase === "building" && (
           <span className="ws-frame__busy">
             <span className="ws-dot ws-dot--pulse" />
-            {working ? `${working.name} baut` : "wird gebaut"}
+            {working ? t("{name} baut", { name: working.name }) : t("wird gebaut")}
           </span>
         )}
       </div>
-      <iframe key={page} ref={frameRef} className="ws-frame__page" title={`Vorschau ${page}`} src={src} sandbox="allow-scripts allow-forms" />
+      <iframe key={page} ref={frameRef} className="ws-frame__page" title={t("Vorschau {page}", { page })} src={src} sandbox="allow-scripts allow-forms" />
     </div>
   );
 }

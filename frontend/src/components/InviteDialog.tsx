@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../lib/api";
 import { useBuild } from "../lib/build";
+import { useT } from "../lib/i18n";
 import type { Member } from "../lib/types";
 import { PersonAvatar } from "./AgentAvatar";
+import { T } from "./T";
 
 export function InviteDialog({ members, onClose }: { members: Member[]; onClose: () => void }) {
   const { invite } = useBuild();
+  const t = useT();
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -37,33 +40,37 @@ export function InviteDialog({ members, onClose }: { members: Member[]; onClose:
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="overlay__card invite" role="dialog" aria-label="Teammitglieder einladen" onClick={(e) => e.stopPropagation()}>
-        <h2>Teammitglieder einladen</h2>
-        <p className="muted">Wer diesen Link öffnet und sich anmeldet, wird Mitglied und arbeitet live mit.</p>
+      <div className="overlay__card invite" role="dialog" aria-label={t("Teammitglieder einladen")} onClick={(e) => e.stopPropagation()}>
+        <h2>{t("Teammitglieder einladen")}</h2>
+        <p className="muted">{t("Wer diesen Link öffnet und sich anmeldet, wird Mitglied und arbeitet live mit.")}</p>
         {error && <p className="form-error">{error}</p>}
-        {!link && !error && <p className="muted">Link wird erstellt …</p>}
+        {!link && !error && <p className="muted">{t("Link wird erstellt …")}</p>}
         {link && (
           <div className="row">
             <input ref={field} className="invite__link" readOnly value={link} onFocus={(e) => e.target.select()} />
             <button className="btn btn--primary" onClick={() => void copy()}>
-              {copied ? "Kopiert" : "Link kopieren"}
+              <T k={copied ? "Kopiert" : "Link kopieren"} />
             </button>
           </div>
         )}
-        <h3 className="invite__sub">Mitglieder ({members.length})</h3>
+        <h3 className="invite__sub">{t("Mitglieder ({n})", { n: members.length })}</h3>
         <ul className="invite__members">
           {members.map((m) => (
             <li key={m.id} className="row">
               <PersonAvatar name={m.name} seed={m.avatar} size={24} />
               <span>{m.name}</span>
-              {m.role === "owner" && <span className="badge">Inhaber</span>}
-              {m.online && <span className="badge badge--ok">online</span>}
+              {m.role === "owner" && <span className="badge">
+                  <T k="Inhaber" />
+                </span>}
+              {m.online && <span className="badge badge--ok">
+                  <T k="online" />
+                </span>}
             </li>
           ))}
         </ul>
         <div className="row invite__actions">
           <button className="btn btn--ghost" onClick={onClose}>
-            Schließen
+            <T k="Schließen" />
           </button>
         </div>
       </div>

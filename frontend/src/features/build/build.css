@@ -61,7 +61,7 @@
 .bbar__step--working {
   background: var(--text);
   border-color: var(--text) !important;
-  color: #fff;
+  color: var(--surface);
 }
 
 .bbar__step--done {
@@ -98,4 +98,33 @@
   50% {
     opacity: 0.25;
   }
+}
+
+/* Dark theme: the phase colours from the shared tokens */
+:root[data-theme="dark"] .bbar__chip--planning {
+  background: var(--violet-soft);
+  color: var(--violet-ink);
+}
+
+:root[data-theme="dark"] .bbar__chip--building {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+:root[data-theme="dark"] .bbar__chip--review {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+:root[data-theme="dark"] .bbar__chip--approved {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+}
+
+:root[data-theme="dark"] .bbar__error {
+  color: var(--danger-ink);
+}
+
+:root[data-theme="dark"] .bbar__pulse {
+  background: var(--violet);
 }

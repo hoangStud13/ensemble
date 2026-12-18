@@ -92,7 +92,24 @@ test("Demo input carries the booking rule document and mentions the rule", () =>
     assert.ok(input.description.includes(s), "description has " + s);
   }
   assert.ok(input.description.includes("Buchungsregel"));
-  assert.ok(!input.context.some(d => d.title.toLowerCase().includes("kundenprofil")));
+  // The customer profile is a fixture for the "Kunde" tab: its JSON block never goes into the project knowledge.
+  const profile = input.context.find(d => d.title.toLowerCase().includes("kundenprofil"));
+  if (profile) {
+    assert.ok(profile.content.includes("Anna Huber"));
+    assert.ok(!profile.content.includes('"task":'));
+  }
   assert.equal(rule.source, "Gmail");
   assert.ok(input.context.every(d => typeof d.source === "string" && d.source.length > 0));
+});
+
+test("Fenced example data never creates open requirements or rules", () => {
+  const p = project();
+  p.brain.push({
+    id: "sample", path: "sample.md", title: "Payload", kind: "context",
+    content: ['```json', '{"example":"Ab 42 Gästen muss ein Bonus gewährt werden."}', '```'].join("\n"),
+  });
+  assert.ok(!compileWiki(p).some(d => d.derived && d.doc.title.includes("Bonus")));
+  // The same sentence outside a code block is detected, so the check above is not vacuous.
+  p.brain.push({ id: "plain", path: "plain.md", title: "Hinweis", kind: "context", content: "Ab 42 Gästen muss ein Bonus gewährt werden." });
+  assert.ok(compileWiki(p).some(d => d.derived && d.doc.title.includes("Bonus")));
 });

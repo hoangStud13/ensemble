@@ -5,6 +5,8 @@ import type { FurnitureKind } from "./furniture";
 import type { BuildAgent, BuildRole as Role } from "../../../../shared/build";
 
 export const HUMAN = "human";
+/** Actor id of a team colleague (not me) in the office. */
+export const colleagueActor = (memberId: string) => `m:${memberId}`;
 
 export type Pt = [x: number, y: number];
 export type Dir = "down" | "up" | "left" | "right";
@@ -83,7 +85,10 @@ function workstation(pieces: Piece[], owner: string, x: number, y: number, aisle
   return { seat, visit };
 }
 
-export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColor: Record<Role, string>): OfficeLayout {
+/**
+ * `humans`: actor ids of the people at the Team desks (HUMAN = me first, then colleagues), one desk each.
+ */
+export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColor: Record<Role, string>, humans: string[] = [HUMAN]): OfficeLayout {
   const pieces: Piece[] = [];
   const zones: Zone[] = [];
   const seats = new Map<string, Spot>();
@@ -95,7 +100,7 @@ export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColo
   const zoneW = 1 + PITCH * COLS;
   LOW_ZONES.forEach((z, zi) => {
     const x0 = 1 + zi * zoneW;
-    zones.push({ key: z.role, label: z.label, color: roleColor[z.role], x: x0 + 0.15, y: LOW_TOP - 0.45, w: zoneW - 0.3, h: rows * ROW + 0.55 });
+    zones.push({ key: z.role, label: z.label, color: roleColor[z.role], x: x0 + 0.15, y: LOW_TOP - 0.45, w: zoneW - 0.3, h: rows * ROW + 1.05 });
     byRole(z.role).forEach((a, i) => {
       const c = i % COLS;
       const r = Math.floor(i / COLS);
@@ -121,18 +126,21 @@ export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColo
   zones.push({ key: "pm", label: "PM", color: roleColor.pm, x: 0.4, y: WALL + 0.05, w: Math.max(PITCH, x - 0.4), h: CORRIDOR - WALL - 0.55 });
   x += 0.5;
   const teamX = x;
-  {
-    const { seat, visit } = workstation(pieces, HUMAN, teamX, 1.75, CORRIDOR, teamX + 1);
-    seats.set(HUMAN, { ...seat, laneX: seat.pt[0] });
-    visits.set(HUMAN, { ...visit, laneX: visit.pt[0] });
-  }
-  zones.push({ key: "team", label: "Team", color: "#1d1d1b", x: teamX - 0.35, y: WALL + 0.05, w: 2.7, h: CORRIDOR - WALL - 0.55 });
-  pieces.push({ key: "shelf", kind: "shelf", x: teamX + 3, y: 0.1 });
-  pieces.push({ key: "printer", kind: "printer", x: teamX + 3, y: 1.55 });
+  humans.forEach((h, i) => {
+    const hx = teamX + i * PITCH;
+    const { seat, visit } = workstation(pieces, h, hx, 1.75, CORRIDOR, hx + 1);
+    seats.set(h, { ...seat, laneX: seat.pt[0] });
+    visits.set(h, { ...visit, laneX: visit.pt[0] });
+  });
+  const teamW = 2.7 + (humans.length - 1) * PITCH;
+  zones.push({ key: "team", label: "Team", color: "#1d1d1b", x: teamX - 0.35, y: WALL + 0.05, w: teamW, h: CORRIDOR - WALL - 0.55 });
+  x = teamX + teamW - 0.35;
+  pieces.push({ key: "shelf", kind: "shelf", x: x + 0.65, y: 0.1 });
+  pieces.push({ key: "printer", kind: "printer", x: x + 0.65, y: 1.55 });
 
   // ---- meeting table and coffee corner fill the rest of the top row ----
-  const w = Math.max(20, Math.ceil(lowW), Math.ceil(teamX + 15));
-  const mx = teamX + 5;
+  const w = Math.max(20, Math.ceil(lowW), Math.ceil(x + 12.65));
+  const mx = x + 2.65;
   pieces.push({ key: "meeting", kind: "meeting", x: mx, y: 2.2 });
   const cx = w - 6;
   pieces.push({ key: "plant-1", kind: "plant", x: cx, y: 1.35 });
@@ -157,7 +165,7 @@ export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColo
     spot(cx + 3.6, 4.4, "idle", "left"),
   ];
 
-  return { w, h: LOW_TOP + rows * ROW + 0.8, wall: WALL, corridorY: CORRIDOR, pieces, zones, seats, visits, idle, whiteboard };
+  return { w, h: LOW_TOP + rows * ROW + 1.3, wall: WALL, corridorY: CORRIDOR, pieces, zones, seats, visits, idle, whiteboard };
 }
 
 /** Axis-aligned route between two spots (list of points after `from`). */

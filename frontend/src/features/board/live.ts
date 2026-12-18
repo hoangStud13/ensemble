@@ -1,5 +1,6 @@
 // Read side of the live build for Board, Orchestrator and Office. The server owns agents, tickets,
 // decisions and events; nothing here advances or invents work, it only selects and groups.
+import { getLang } from "../../lib/i18n";
 import { PRIORITIES } from "../../lib/roles";
 import { useBuild } from "../../lib/build";
 import type { BuildAgent, BuildDecision, BuildEvent, BuildPhase, BuildTask } from "../../../../shared/build";
@@ -20,6 +21,8 @@ export interface Live {
   /** The server refuses ticket changes while the agents plan or build. */
   locked: boolean;
 }
+
+// The labels below are German i18n keys: render them with t() / <T k>.
 
 export const LOCK_REASON = "Das Team arbeitet gerade. Tickets lassen sich erst danach ändern.";
 
@@ -73,7 +76,9 @@ export const agentOnTask = (task: BuildTask, team: BuildAgent[]) =>
 export const openDecisionOf = (agentId: string, decisions: BuildDecision[]) =>
   decisions.find((d) => d.agentId === agentId && !d.answer);
 
-export const timeOf = (at: number) => new Date(at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+/** Clock time in the active UI language. */
+export const timeOf = (at: number) =>
+  new Date(at).toLocaleTimeString(getLang() === "en" ? "en-GB" : "de-AT", { hour: "2-digit", minute: "2-digit" });
 
 export type MsgKind = "delegate" | "handoff" | "return" | "review" | "answer" | "question";
 

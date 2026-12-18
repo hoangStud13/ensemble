@@ -1,3 +1,4 @@
+import { getLang, translateTo, type Lang } from "../../lib/i18n";
 import { buildGraph, NOTE_TYPES, type GraphEdge, type NoteType, type ParsedDoc } from "./ontology";
 
 export interface ObjectNode {
@@ -20,17 +21,18 @@ function plain(text: string) {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*/g, "").trim();
 }
 
-function objectFor(page: ParsedDoc): ObjectNode {
+function objectFor(page: ParsedDoc, lang: Lang): ObjectNode {
+  const translate = (de: string) => translateTo(lang, de);
   const { doc, metadata, body } = page;
-  const answer = doc.decision && /^\*\*Antwort:\*\*\s*(.+)$/m.exec(body)?.[1];
+  const answer = doc.decision && /^\*\*(?:Antwort|Answer):\*\*\s*(.+)$/m.exec(body)?.[1];
   const message = doc.id.startsWith("mail-") && plain(body).match(/^[^?]+\?/)?.[0];
   const summary = typeof metadata.description === "string" ? metadata.description : "";
   const detail = summary || page.props.find(([k]) => ["rolle", "datum", "frist"].includes(k))?.[1]
-    || /^\*\*Summe:\*\*\s*(.+)$/m.exec(body)?.[1] || NOTE_TYPES[page.type].label;
+    || /^\*\*Summe:\*\*\s*(.+)$/m.exec(body)?.[1] || translate(NOTE_TYPES[page.type].label);
   return {
     id: doc.id, page, kind: "page",
     title: answer || message || doc.title,
-    detail: answer ? "Bestätigte Antwort" : message ? "Kundenanfrage" : plain(detail),
+    detail: answer ? translate("Bestätigte Antwort") : message ? translate("Kundenanfrage") : plain(detail),
   };
 }
 
@@ -43,7 +45,7 @@ function ruleCases(page: ParsedDoc) {
   if (rows.length < 3 || rows.some(row => row.length !== 2) || !rows[1].every(c => /^:?-{3,}:?$/.test(c))) return [];
   const [condition, outcome] = rows[0];
   return rows.slice(2).filter(([a, b]) => a && b).map(([a, b]) => ({
-    label: /^\d|^ab \d/i.test(a) ? a + " " + condition : condition + " · " + a,
+    label: /^\d|^ab \d/i.test(a) ? a + " " + condition : condition + ": " + a,
     title: b, detail: outcome,
   }));
 }
@@ -57,12 +59,13 @@ const predicates = new Map([
   ["kunde", "für"], ["arbeitet_bei", "arbeitet bei"], ["tag", "Schlagwort"],
 ]);
 
-export function objectGraph(docs: ParsedDoc[], options: Options) {
+export function objectGraph(docs: ParsedDoc[], options: Options, lang: Lang = getLang()) {
+  const translate = (de: string) => translateTo(lang, de);
   const graph = buildGraph(docs, options.tags);
   const hasInput = docs.some(d => !d.generated);
   const pages = docs.filter(d => !options.hidden.has(d.type) &&
-    (d.doc.id !== "project" || options.mentions || !hasInput));
-  const nodes = new Map<string, ObjectNode>(pages.map(p => [p.doc.id, objectFor(p)]));
+    (d.doc.id !== "project" || d.derived || options.mentions || !hasInput));
+  const nodes = new Map<string, ObjectNode>(pages.map(p => [p.doc.id, objectFor(p, lang)]));
   const edges: GraphEdge[] = [];
   const insert = (source: string, target: string, rel: string) => {
     if (!edges.some(e => e.source === source && e.target === target && e.rel === rel)) edges.push({ source, target, rel });
@@ -78,7 +81,7 @@ export function objectGraph(docs: ParsedDoc[], options: Options) {
   }
   for (const node of graph.nodes) {
     if (node.kind === "doc" || (node.kind === "missing" && !options.missing)) continue;
-    nodes.set(node.id, { id: node.id, title: node.label, detail: node.kind === "tag" ? "Schlagwort" : "Offener Link", kind: node.kind });
+    nodes.set(node.id, { id: node.id, title: node.label, detail: translate(node.kind === "tag" ? "Schlagwort" : "Offener Link"), kind: node.kind });
   }
   const references = [];
   for (const { source, target, rel } of graph.edges) {

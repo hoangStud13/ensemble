@@ -7,15 +7,21 @@ export interface AppParts {
   authApi: Handler;
   /** every other /api/projects/:id/* route and /sites/* */
   buildApi: Handler;
+  /** POST /api/voice/session: token for a voice session (F08); absent in tests. */
+  voiceApi?: (req: IncomingMessage, res: ServerResponse) => void;
   /** The built frontend, with index.html for client-side routes; null in development. */
   serveStatic: ((req: IncomingMessage, res: ServerResponse) => void) | null;
 }
 
 /** The request handler of the server: health check, the APIs, then the frontend. */
-export function createApp({ authApi, buildApi, serveStatic }: AppParts) {
+export function createApp({ authApi, buildApi, voiceApi, serveStatic }: AppParts) {
   return (req: IncomingMessage, res: ServerResponse): void => {
     if (req.url === "/health") {
       res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
+      return;
+    }
+    if (voiceApi && req.url === "/api/voice/session") {
+      voiceApi(req, res);
       return;
     }
     if (authApi(req, res)) return;

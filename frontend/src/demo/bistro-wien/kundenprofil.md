@@ -27,7 +27,7 @@ Beträge sind Nettopreise in Euro. Die Positionen des Hauptangebots entsprechen 
   ],
   "manager": {
     "id": "lena",
-    "name": "Lena Wolf",
+    "name": "Lena Berger",
     "role": "Projektleitung",
     "phone": "+43 1 555 01 31",
     "task": "Projektkoordination"
@@ -82,7 +82,7 @@ Beträge sind Nettopreise in Euro. Die Positionen des Hauptangebots entsprechen 
           "text": "Bei großen Gruppen müssen wir erst klären, wie wir die Tische zusammenstellen."
         },
         {
-          "from": "Lena Wolf",
+          "from": "Lena Berger",
           "platform": "Outlook",
           "source": "Betreff · Buchungsregeln",
           "when": "16. Dez. · 11:15",
@@ -113,7 +113,7 @@ Beträge sind Nettopreise in Euro. Die Positionen des Hauptangebots entsprechen 
           "text": "Wir möchten zunächst nur Tische reservieren lassen. Die Gäste zahlen vor Ort."
         },
         {
-          "from": "Lena Wolf",
+          "from": "Lena Berger",
           "platform": "Slack",
           "source": "#bistro-wien",
           "when": "13. Dez. · 11:45",
@@ -126,7 +126,8 @@ Beträge sind Nettopreise in Euro. Die Positionen des Hauptangebots entsprechen 
           "when": "14. Dez. · 09:35",
           "text": "Einverstanden. Wir starten ohne Anzahlung und ohne Anbindung an die Kasse."
         }
-      ]
+      ],
+      "draft": "Dann lassen wir Onlinezahlungen und die Kassenanbindung aus dem ersten Angebot heraus."
     }
   ],
   "offers": [

@@ -1,5 +1,7 @@
 // Dialog to choose an avatar from the fixed catalog, with a large preview. Used for agents and for one's own profile.
+import { T } from "./T";
 import { useState } from "react";
+import { useT } from "../lib/i18n";
 import { ROLES } from "../lib/roles";
 import type { Role } from "../lib/types";
 import { avatarTile } from "./AgentAvatar";
@@ -22,6 +24,7 @@ interface Props {
 }
 
 export function AvatarDialog({ title, role, seed, name, onSave, onClose, error, busy }: Props) {
+  const t = useT();
   const [picked, setPicked] = useState(seed);
   const [value, setValue] = useState(name ?? "");
   // keep the current look selectable even if it is not in the catalog
@@ -37,21 +40,21 @@ export function AvatarDialog({ title, role, seed, name, onSave, onClose, error, 
           </div>
           {name !== undefined && (
             <label className="field">
-              <span>Name</span>
+              <span>{t("Name")}</span>
               <input value={value} maxLength={24} onChange={(e) => setValue(e.target.value)} />
             </label>
           )}
           {role && (
             <span className="ap__role">
               <i style={{ background: ROLES[role].color }} />
-              {ROLES[role].label}
+              <T k={ROLES[role].label} />
             </span>
           )}
         </div>
 
         <div className="ad__main">
           <h2>{title}</h2>
-          <div className="ad__grid" role="radiogroup" aria-label="Avatare">
+          <div className="ad__grid" role="radiogroup" aria-label={t("Avatare")}>
             {seeds.map((s) => (
               <button
                 key={s}
@@ -69,14 +72,14 @@ export function AvatarDialog({ title, role, seed, name, onSave, onClose, error, 
           {error && <p className="form-error">{error}</p>}
           <div className="row ad__actions">
             <button className="btn btn--ghost" onClick={onClose}>
-              Abbrechen
+              <T k="Abbrechen" />
             </button>
             <button
               className="btn btn--primary"
               disabled={busy || (name !== undefined && !value.trim())}
               onClick={() => onSave(picked, name !== undefined ? value.trim() : undefined)}
             >
-              Übernehmen
+              <T k="Übernehmen" />
             </button>
           </div>
         </div>

@@ -12,6 +12,9 @@ import { PreviewView } from "../features/preview/PreviewView";
 import { InviteDialog } from "../components/InviteDialog";
 import { BuildProvider, toProject, useBuild } from "../lib/build";
 import { useStore } from "../lib/store";
+import { useT } from "../lib/i18n";
+import { TeamProvider } from "../lib/team";
+import { T } from "../components/T";
 import type { Member, Project } from "../lib/types";
 
 /**
@@ -72,6 +75,7 @@ function Workspace({ projectId, tab }: { projectId: string; tab: string }) {
     [projectId, updateLocal],
   );
 
+  const t = useT();
   const activeTab = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     activeTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -79,7 +83,7 @@ function Workspace({ projectId, tab }: { projectId: string; tab: string }) {
 
   if (!project) return <WorkspaceGate />;
 
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const active = TABS.find((x) => x.id === tab) ?? TABS[0]!;
   const openQuestions = project.questions.filter((q) => !q.answer).length;
   const pendingDrafts = project.customer.filter((m) => m.draft && !m.sentAt && !m.review).length;
 
@@ -88,18 +92,22 @@ function Workspace({ projectId, tab }: { projectId: string; tab: string }) {
       <Topbar>
         <span className="topbar__project">{project.name}</span>
         <nav className="tabs">
-          {TABS.map((t) => (
+          {TABS.map((x) => (
             <a
-              key={t.id}
-              ref={t.id === active.id ? activeTab : undefined}
-              aria-current={t.id === active.id ? "page" : undefined}
-              href={`#/p/${project.id}/${t.id}`}
-              className={`tab ${t.id === active.id ? "tab--active" : ""}`}
+              key={x.id}
+              ref={x.id === active.id ? activeTab : undefined}
+              aria-current={x.id === active.id ? "page" : undefined}
+              href={`#/p/${project.id}/${x.id}`}
+              className={`tab ${x.id === active.id ? "tab--active" : ""}`}
             >
-              <Icon name={t.icon} size={16} />
-              {t.label}
-              {t.id === "board" && openQuestions > 0 && <span className="tab__count">{openQuestions}</span>}
-              {t.id === "customer" && pendingDrafts > 0 && <span className="tab__count">{pendingDrafts}</span>}
+              <Icon name={x.icon} size={16} />
+              <T k={x.label} />
+              {x.id === "board" && openQuestions > 0 && (
+                <span className="tab__count" title={t("{n} offene Rückfragen", { n: openQuestions })}>{openQuestions}</span>
+              )}
+              {x.id === "customer" && pendingDrafts > 0 && (
+                <span className="tab__count" title={t("{n} Entwürfe warten auf Freigabe", { n: pendingDrafts })}>{pendingDrafts}</span>
+              )}
             </a>
           ))}
         </nav>
@@ -107,12 +115,14 @@ function Workspace({ projectId, tab }: { projectId: string; tab: string }) {
       </Topbar>
       {build.status === "offline" && (
         <div className="ws-offline" role="status">
-          Verbindung zum Server unterbrochen. Es wird automatisch neu verbunden …
+          {t("Verbindung zum Server unterbrochen. Es wird automatisch neu verbunden …")}
         </div>
       )}
       {(active.id === "board" || active.id === "preview") && <BuildBar projectId={project.id} />}
       <main className="workspace">
-        <active.View project={project} update={update} me={build.me} />
+        <TeamProvider project={project} meId={build.meId}>
+          <active.View project={project} update={update} me={build.me} />
+        </TeamProvider>
       </main>
     </div>
   );
@@ -121,6 +131,7 @@ function Workspace({ projectId, tab }: { projectId: string; tab: string }) {
 /** Shown until the project state arrived, or when it cannot be opened. */
 function WorkspaceGate() {
   const { access, status } = useBuild();
+  const t = useT();
   const [title, text] =
     access === "forbidden"
       ? ["Kein Zugriff", "Du bist kein Mitglied dieses Projekts. Bitte jemanden aus dem Team um einen Einladungslink."]
@@ -133,9 +144,9 @@ function WorkspaceGate() {
     <div className="page">
       <Topbar />
       <main className="container">
-        <h1>{title}</h1>
-        {text && <p className="muted">{text}</p>}
-        <a href="#/projects">Zurück zu den Projekten</a>
+        <h1>{t(title!)}</h1>
+        {text && <p className="muted">{t(text)}</p>}
+        <a href="#/projects">{t("Zurück zu den Projekten")}</a>
       </main>
     </div>
   );
@@ -144,11 +155,12 @@ function WorkspaceGate() {
 /** Avatars of the people in the project and the invite button. */
 function Members({ members }: { members: Member[] }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const shown = members.slice(0, 5);
 
   return (
     <div className="ws-members">
-      <div className="ws-members__faces" title={members.map((m) => m.name + (m.online ? " (online)" : "")).join(", ")}>
+      <div className="ws-members__faces" title={members.map((m) => m.name + (m.online ? ` (${t("Online")})` : "")).join(", ")}>
         {shown.map((m) => (
           <span key={m.id} className={`ws-members__face${m.online ? " is-online" : ""}`} style={{ borderColor: m.color }}>
             <PersonAvatar name={m.name} seed={m.avatar} size={26} />
@@ -157,7 +169,7 @@ function Members({ members }: { members: Member[] }) {
         {members.length > shown.length && <span className="ws-members__more">+{members.length - shown.length}</span>}
       </div>
       <button className="btn btn--sm" onClick={() => setOpen(true)}>
-        <Icon name="join" size={14} /> Einladen
+        <Icon name="join" size={14} /> <T k="Einladen" />
       </button>
       {open && <InviteDialog members={members} onClose={() => setOpen(false)} />}
     </div>

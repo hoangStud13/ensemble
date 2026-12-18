@@ -27,6 +27,10 @@ export interface Member {
   role?: BuildMember["role"];
   /** connected to the project right now */
   online?: boolean;
+  /** job in the project, a German i18n key, e.g. "Product Owner" */
+  title?: string;
+  /** simulated colleague of the demo project (works on a timer, see lib/team.tsx) */
+  demo?: boolean;
 }
 
 export type TicketStatus = "backlog" | "doing" | "qa" | "review" | "done";
@@ -71,6 +75,17 @@ export interface Source {
   connector?: ConnectorId;
   name: string;
   docs: number;
+  /** MCP settings chosen before connecting */
+  config?: McpConfig;
+}
+
+/** Connection settings for one MCP connector. The token itself is never stored in the browser. */
+export interface McpConfig {
+  server: string;
+  auth: "oauth" | "token";
+  scope: string;
+  readOnly: boolean;
+  autoSync: boolean;
 }
 
 export interface BrainDoc {
@@ -113,6 +128,8 @@ export interface CustomerMessage {
   draft?: string;
   impact?: string;
   sentAt?: number;
+  /** who checked and sent the reply */
+  sentBy?: string;
   review?: { by: string; at: number };
 }
 
