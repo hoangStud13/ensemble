@@ -113,6 +113,15 @@ export interface CustomerMessage {
   sentAt?: number;
   /** who checked and sent the reply */
   sentBy?: string;
+  review?: { by: string; at: number };
+}
+
+export interface CustomerContact {
+  id: string;
+  name: string;
+  role: string;
+  task?: string;
+  phone?: string;
 }
 
 export interface Project {
@@ -129,6 +138,7 @@ export interface Project {
   questions: Question[];
   log: LogEntry[];
   customer: CustomerMessage[];
+  customerContacts?: CustomerContact[];
 }
 
 export interface User {

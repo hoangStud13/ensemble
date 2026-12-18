@@ -4,6 +4,14 @@ dist/
 .env.local
 *.log
 .elasticbeanstalk/
-.claudee2e/.results/
-e2e/.shots/
-playwright-report/
+.claude
+**/e2e/.results*/
+**/e2e/.shots/
+**/playwright-report/
+.venv/
+__pycache__/
+.certs/
+*.key
+*.pem
+*.pfx
+.env.*.local

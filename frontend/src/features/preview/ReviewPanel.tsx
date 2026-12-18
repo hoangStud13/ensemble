@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
-import { T } from "../../components/T";
-import { translate, useT } from "../../lib/i18n";
 import { logEntry } from "../../lib/store";
 import type { TabProps } from "../../pages/WorkspacePage";
-import { clock } from "./labels";
 import { MODE_LABEL, TEST_CASES, bookingMode } from "./rule";
 import { userTicket } from "./ticket";
 
@@ -24,6 +21,10 @@ const DIFF = `--- a/src/booking/rule.ts
 +  return "phone";
  }`;
 
+function time(at: number): string {
+  return new Date(at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+}
+
 /** F09: tests, diff and the human approval of the preview. */
 export function ReviewPanel({ project, update, me }: TabProps) {
   const [tab, setTab] = useState<"tests" | "diff">("tests");
@@ -31,7 +32,6 @@ export function ReviewPanel({ project, update, me }: TabProps) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
   const [sentKey, setSentKey] = useState("");
-  const t = useT();
 
   const results = TEST_CASES.map((c) => {
     const actual = bookingMode(c.guests);
@@ -43,21 +43,17 @@ export function ReviewPanel({ project, update, me }: TabProps) {
     const at = Date.now();
     setApproved({ by: me, at });
     setSentKey("");
-    update((p) => ({ ...p, log: [...p.log, logEntry(me, translate("{me} hat die Vorschau freigegeben", { me }), "freigabe")] }));
+    update((p) => ({ ...p, log: [...p.log, logEntry(me, `${me} hat die Vorschau freigegeben`, "freigabe")] }));
   };
 
   const requestFix = () => {
-    const ticket = userTicket(
-      project,
-      translate("Korrektur: {text}", { text: reason.trim().slice(0, 60) }),
-      translate("Korrektur aus der Abnahme der Vorschau.\n\n{text}", { text: reason.trim() }),
-    );
+    const t = userTicket(project, `Korrektur: ${reason.trim().slice(0, 60)}`, `Korrektur aus der Abnahme der Vorschau.\n\n${reason.trim()}`);
     update((p) => ({
       ...p,
-      tickets: [...p.tickets, ticket],
-      log: [...p.log, logEntry(me, translate("{me} hat eine Korrektur angefordert ({key})", { me, key: ticket.key }), "freigabe")],
+      tickets: [...p.tickets, t],
+      log: [...p.log, logEntry(me, `${me} hat eine Korrektur angefordert (${t.key})`, "freigabe")],
     }));
-    setSentKey(ticket.key);
+    setSentKey(t.key);
     setApproved(null);
     setAsking(false);
     setReason("");
@@ -66,15 +62,15 @@ export function ReviewPanel({ project, update, me }: TabProps) {
   return (
     <section className="card review">
       <header className="review__head">
-        <h3>{t("Abnahme")}</h3>
+        <h3>Abnahme</h3>
         <span className={`badge ${passed === results.length ? "badge--ok" : "badge--danger"}`}>
-          <T k="{n}/{total} Tests grün" vars={{ n: passed, total: results.length }} />
+          {passed}/{results.length} Tests grün
         </span>
       </header>
 
       <div className="seg">
         <button className={tab === "tests" ? "seg--on" : ""} onClick={() => setTab("tests")}>
-          <Icon name="bug_report" size={15} /> <T k="Tests" />
+          <Icon name="bug_report" size={15} /> Tests
         </button>
         <button className={tab === "diff" ? "seg--on" : ""} onClick={() => setTab("diff")}>
           <Icon name="account_tree" size={15} /> Diff
@@ -87,13 +83,13 @@ export function ReviewPanel({ project, update, me }: TabProps) {
             <li key={r.guests} className={r.pass ? "tests--pass" : "tests--fail"}>
               <span className="tests__icon">{r.pass ? "✓" : "✗"}</span>
               <span className="tests__name">
-                {r.guests === 1 ? t("1 Gast") : t("{n} Gäste", { n: r.guests })} → {t(MODE_LABEL[r.expected])}
-                {r.note && <span className="tests__note">{t(r.note)}</span>}
+                {r.guests} {r.guests === 1 ? "Gast" : "Gäste"} → {MODE_LABEL[r.expected]}
+                {r.note && <span className="tests__note">{r.note}</span>}
               </span>
-              {!r.pass && <span className="small">{t("ist: {mode}", { mode: t(MODE_LABEL[r.actual]) })}</span>}
+              {!r.pass && <span className="small">ist: {MODE_LABEL[r.actual]}</span>}
             </li>
           ))}
-          <li className="tests__file small muted">{t("tests/booking.spec.ts, live gegen rule.ts ausgeführt")}</li>
+          <li className="tests__file small muted">tests/booking.spec.ts · live gegen rule.ts ausgeführt</li>
         </ul>
       ) : (
         <pre className="diff">
@@ -120,7 +116,7 @@ export function ReviewPanel({ project, update, me }: TabProps) {
         <div className="review__ok">
           <Icon name="check_circle" size={18} />
           <span>
-            {t("Freigegeben von")} <b>{approved.by}</b> {t("um {time} Uhr", { time: clock(approved.at) })}
+            Freigegeben von <b>{approved.by}</b> um {time(approved.at)} Uhr
           </span>
         </div>
       )}
@@ -128,7 +124,7 @@ export function ReviewPanel({ project, update, me }: TabProps) {
         <div className="review__fix">
           <Icon name="flag" size={18} />
           <span>
-            {t("Korrektur als")} <b>{sentKey}</b> {t("im Backlog angelegt")}
+            Korrektur als <b>{sentKey}</b> im Backlog angelegt
           </span>
         </div>
       )}
@@ -141,25 +137,25 @@ export function ReviewPanel({ project, update, me }: TabProps) {
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={t("Was muss korrigiert werden?")}
+              placeholder="Was muss korrigiert werden?"
             />
           </div>
           <div className="row">
             <button className="btn btn--sm btn--ghost" onClick={() => setAsking(false)}>
-              <T k="Abbrechen" />
+              Abbrechen
             </button>
             <button className="btn btn--sm btn--primary" disabled={!reason.trim()} onClick={requestFix}>
-              <T k="Korrektur senden" />
+              Korrektur senden
             </button>
           </div>
         </div>
       ) : (
         <div className="review__actions">
           <button className="btn btn--ok" onClick={approve} disabled={!!approved}>
-            <Icon name="check_circle" size={16} /> <T k="Freigeben" />
+            <Icon name="check_circle" size={16} /> Freigeben
           </button>
           <button className="btn" onClick={() => setAsking(true)}>
-            <Icon name="autorenew" size={16} /> <T k="Korrektur anfordern" />
+            <Icon name="autorenew" size={16} /> Korrektur anfordern
           </button>
         </div>
       )}

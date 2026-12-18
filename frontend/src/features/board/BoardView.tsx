@@ -24,6 +24,7 @@ import { PersonFace, useActivity, useMember } from "./People";
 import { TicketDialog } from "./TicketDialog";
 import { useLang, useT } from "../../lib/i18n";
 import { useLiveAgents } from "./useLiveAgents";
+import { VoiceAssistant } from "../voice/VoiceAssistant";
 
 type View = "kanban" | "orchestrator";
 type RailTab = "questions" | "comm";
@@ -78,6 +79,7 @@ export function BoardView({ project, update, me }: TabProps) {
             ? t("Tickets zwischen Spalten oder auf einen Agenten ziehen")
             : t("Aufgaben aus dem Pool auf einen Agenten ziehen")}
         </span>
+        <VoiceAssistant key={project.id} project={project} update={update} me={me} />
         <button className="btn btn--primary btn--sm" onClick={() => setEditing(newTicket(project))}>
           + Ticket
         </button>

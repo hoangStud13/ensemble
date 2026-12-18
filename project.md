@@ -94,9 +94,9 @@ Das Team probiert die geänderte Anwendung aus, vergleicht den Code und prüft d
 
 ### F10 · Kundenkommunikation und Angebote (A, D)
 Der PM-Agent vergleicht neue Wünsche mit dem Angebot und entwirft eine Antwort. Vor dem Versand prüft ein Mensch Umfang und Kosten.
-- [ ] Kundennachricht und Angebot liegen im Projekt
+- [x] Kundennachricht und Angebot liegen im Projekt
 - [ ] PM-Agent entwirft Antwort
-- [ ] Mensch prüft Umfang und Kosten vor dem Versand
+- [x] Mensch prüft Umfang und Kosten vor dem Versand
 
 ---
 
@@ -109,7 +109,7 @@ Der PM-Agent vergleicht neue Wünsche mit dem Angebot und entwirft eine Antwort.
 - [ ] Zuweisung per Klick oder Drag-and-drop *(F04)*
 - [ ] Live-Status und aktuelle Aktion je Agent *(F05)*
 - [ ] Rückfragen und menschliche Freigabe *(F07)*
-- [ ] Kundennachricht und Angebot im Projekt *(F10)*
+- [x] Kundennachricht und Angebot im Projekt *(F10)*
 - [ ] Echte Codeänderung durch Grok *(F02)*
 - [ ] Interaktive Vorschau und QA-Tests *(F09)*
 

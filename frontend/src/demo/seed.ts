@@ -1,6 +1,7 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
 import { buildAgents, planTickets, uid } from "../lib/plan";
 import type { Member, Project } from "../lib/types";
+import { demoMessages } from "./customer";
 
 /** Simulated colleague of the demo project: shows what another person in the team does (lib/team.tsx). */
 export const DEMO_COLLEAGUE: Member = { id: "m-lena", name: "Lena Berger", color: "#d6409f", title: "Product Owner", demo: true };
@@ -94,28 +95,7 @@ export function demoProject(): Project {
       { id: uid(), at: now - 1000 * 60 * 30, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[4].key} an ${fe.name} zugewiesen`, kind: "zuweisung" },
       { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
-    customer: [
-      {
-        id: uid(),
-        from: "Frau Huber",
-        at: now - 1000 * 60 * 140,
-        text: "Ab wie vielen Gästen müssen die Leute bei uns anrufen? Bei Gruppen will ich selbst mit den Gästen reden.",
-        draft:
-          "Liebe Frau Huber,\n\nbis 6 Gäste bucht das Widget direkt, 7 bis 12 Gäste schicken eine Anfrage, ab 13 Gästen zeigen wir Ihre Telefonnummer an. So ist es im Angebot v1 vereinbart.\n\nViele Grüße\nIhr Ensemble-Team",
-        impact: "Im Angebot v1 enthalten. Kein Mehraufwand.",
-        sentAt: now - 1000 * 60 * 110,
-        sentBy: DEMO_COLLEAGUE.name,
-      },
-      {
-        id: uid(),
-        from: "Frau Huber",
-        at: now - 1000 * 60 * 25,
-        text: "Können Gäste bei der Reservierung auch gleich ein Menü vorbestellen? Wäre super für Weihnachtsfeiern.",
-        draft:
-          "Liebe Frau Huber,\n\ndanke für die Idee! Eine Menü-Vorbestellung ist im aktuellen Angebot nicht enthalten. Wir schätzen den Aufwand auf 2 PT (1.800 € netto) und können sie nach dem Go-live umsetzen.\n\nViele Grüße\nIhr Ensemble-Team",
-        impact: "Nicht im Angebot v1. Aufwand +2 PT, Kosten +1.800 €. Betrifft Widget und Admin-Ansicht.",
-      },
-    ],
+    customer: demoMessages(),
   };
 }
 
