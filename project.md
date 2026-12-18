@@ -45,7 +45,7 @@ Mindestens zwei Menschen arbeiten mit ihren KI-Agenten gleichzeitig am selben Ku
 
 ### F01 · Second Brain (A)
 Alle Agenten nutzen dieselben Markdown-Dateien, Projektregeln und Beschlüsse. Das Team ergänzt E-Mails und Meetingnotizen per Upload oder MCP.
-- [ ] Projektwissen liegt als Markdown im Projekt, mit Beispieldaten
+- [x] Projektwissen liegt als Markdown im Projekt, mit Beispieldaten
 - [ ] Alle Agenten lesen dieselbe Quelle
 - [ ] Bestätigte Entscheidungen (aus F07) werden hier gespeichert
 
@@ -103,7 +103,7 @@ Der PM-Agent vergleicht neue Wünsche mit dem Angebot und entwirft eine Antwort.
 ## 4. Demo-Scope (18 Checkboxen)
 
 ### Must-have (9)
-- [ ] Projektwissen mit Markdown und Beispieldaten *(F01)*
+- [x] Projektwissen mit Markdown und Beispieldaten *(F01)*
 - [ ] Vier Rollen für PM, Frontend, Backend und QA *(F02)*
 - [ ] Echtzeitabgleich auf mindestens zwei Laptops *(F03)*
 - [ ] Zuweisung per Klick oder Drag-and-drop *(F04)*

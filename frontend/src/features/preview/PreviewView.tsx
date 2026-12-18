@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
+import { MeAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
 import { initials } from "../../components/Topbar";
 import { AGENT_STATUS, ROLES } from "../../lib/roles";
@@ -80,8 +81,8 @@ export function PreviewView({ project, update, me }: TabProps) {
         <div className="pv-presence">
           <ul className="avatars">
             {humans.length === 0 ? (
-              <li className="avatar avatar--self" title={me}>
-                {initials(me)}
+              <li className="preview__me" title={me}>
+                <MeAvatar name={me} size={30} />
               </li>
             ) : (
               humans.map((p) => (

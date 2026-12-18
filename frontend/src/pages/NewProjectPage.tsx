@@ -1,11 +1,15 @@
+import { compileWiki } from "../features/brain/ontology";
+import { mockConnector } from "../demo/mockConnector";
 import { useState, type DragEvent } from "react";
 import { Icon } from "../components/Icon";
 import { Topbar } from "../components/Topbar";
-import { buildAgents, planTickets, suggestTeam, uid } from "../lib/plan";
+import { buildAgents, newAgent, planTickets, suggestTeam, uid } from "../lib/plan";
+import { AvatarPicker } from "../components/AvatarPicker";
+import { BrandIcon } from "../components/BrandIcon";
 import { CONNECTORS, PRIORITIES, ROLES, ROLE_ORDER } from "../lib/roles";
 import { navigate } from "../lib/router";
 import { logEntry, useStore } from "../lib/store";
-import type { BrainDoc, ConnectorId, Priority, Project, Role, Source, Ticket } from "../lib/types";
+import type { Agent, BrainDoc, ConnectorId, Priority, Project, Role, Source, Ticket } from "../lib/types";
 import "./new-project.css";
 
 const STEPS = ["Projekt & Wissen", "Agententeam", "Planung"];
@@ -33,6 +37,8 @@ export function NewProjectPage() {
   // Step 2: team
   const [counts, setCounts] = useState<Record<Role, number>>({ pm: 1, frontend: 1, backend: 1, qa: 1 });
   const [suggested, setSuggested] = useState<Record<Role, number> | null>(null);
+  /** the concrete agents with name and avatar, kept in step with `counts` */
+  const [crew, setCrew] = useState<Agent[]>([]);
 
   // Step 3: tickets
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
@@ -53,17 +59,9 @@ export function NewProjectPage() {
     if (connecting.includes(id)) return;
     setConnecting((c) => [...c, id]);
     setTimeout(() => {
-      const source: Source = { id: uid(), kind: "mcp", connector: id, name: CONNECTORS[id].label, docs: 3 + Math.floor(Math.random() * 12) };
+      const { source, doc } = mockConnector(id);
       setSources((s) => [...s, source]);
-      setBrain((b) => [
-        ...b,
-        {
-          id: uid(),
-          title: `${CONNECTORS[id].label}: ${CONNECTORS[id].hint}`,
-          content: `${source.docs} Dokumente über MCP importiert (${CONNECTORS[id].hint}).`,
-          sourceId: source.id,
-        },
-      ]);
+      setBrain((b) => [...b, doc]);
       setConnecting((c) => c.filter((x) => x !== id));
     }, 900);
   }
@@ -76,7 +74,7 @@ export function NewProjectPage() {
         : `[${file.name}: Inhalt wird später vom Backend extrahiert]`;
       const source: Source = { id: uid(), kind: "upload", name: file.name, docs: 1 };
       setSources((s) => [...s, source]);
-      setBrain((b) => [...b, { id: uid(), title: file.name, content, sourceId: source.id }]);
+      setBrain((b) => [...b, { id: uid(), title: /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.name.replace(/\.md$/i, ""), path: file.name, content, sourceId: source.id }]);
     }
   }
 
@@ -106,10 +104,12 @@ export function NewProjectPage() {
 
   function goTo(next: number) {
     if (next === 1 && !suggested) {
-      const info = [name, description, ...brain.map((d) => `${d.title} ${d.content}`)].join(" ");
+      const wiki = compileWiki({ brain, sources, client, description, customer: [], tickets: [] });
+      const info = [name, ...wiki.map(d => d.doc.title + " " + d.body)].join(" ");
       const team = suggestTeam(info);
       setSuggested(team);
       setCounts(team);
+      setCrew(buildAgents(team));
     }
     if (next === 2 && !tickets) {
       setTimeout(() => setTickets((t) => t ?? planTickets(name)), 1200);
@@ -118,7 +118,19 @@ export function NewProjectPage() {
   }
 
   function changeCount(role: Role, delta: number) {
-    setCounts((c) => ({ ...c, [role]: Math.min(MAX_COUNT[role], Math.max(1, c[role] + delta)) }));
+    const next = Math.min(MAX_COUNT[role], Math.max(1, counts[role] + delta));
+    if (next === counts[role]) return;
+    setCounts({ ...counts, [role]: next });
+    setCrew((c) => {
+      const ofRole = c.filter((a) => a.role === role);
+      if (next > ofRole.length) return [...c, newAgent(role, ofRole.length)];
+      const drop = ofRole[ofRole.length - 1];
+      return c.filter((a) => a !== drop);
+    });
+  }
+
+  function updateAgent(id: string, patch: Partial<Agent>) {
+    setCrew((c) => c.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   }
 
   function updateTicket(id: string, patch: Partial<Ticket>) {
@@ -150,12 +162,13 @@ export function NewProjectPage() {
 
   function start() {
     if (!tickets) return;
-    const agents = buildAgents(counts);
+    const agents = (crew.length ? crew : buildAgents(counts)).map((a) => ({ ...a, name: a.name.trim() || ROLES[a.role].label }));
     const finalTickets = tickets.map((t) => {
       const agent = agents.find((a) => a.role === t.role);
       return autoAssign && agent ? { ...t, assignee: { kind: "agent" as const, id: agent.id } } : t;
     });
     const planned = tickets.filter((t) => t.createdBy === "pm").length;
+    const pmName = agents.find((a) => a.role === "pm")?.name ?? "PM";
     const project: Project = {
       id: uid(),
       name: name.trim(),
@@ -168,7 +181,7 @@ export function NewProjectPage() {
       members: [],
       tickets: finalTickets,
       questions: [],
-      log: [logEntry("PM-Agent", `PM-Agent hat ${planned} Tickets geplant`, "agent")],
+      log: [logEntry(pmName, `${pmName} hat ${planned} Tickets geplant`, "agent")],
       customer: [],
     };
     addProject(project);
@@ -247,7 +260,7 @@ export function NewProjectPage() {
                 </div>
 
                 <h3 className="np-sub">
-                  <Icon name="join" /> MCP-Connectoren
+                  <Icon name="join" /> MCP-Connectoren · Beispieldaten aus Bistro Wien
                 </h3>
                 <div className="np-connectors">
                   {(Object.keys(CONNECTORS) as ConnectorId[]).map((id) => {
@@ -260,17 +273,15 @@ export function NewProjectPage() {
                         className={`np-connector${src ? " np-connector--on" : ""}`}
                         onClick={() => toggleConnector(id)}
                         disabled={busy}
-                        title={src ? "Klicken zum Trennen" : "Verbinden"}
+                        title={src ? "Klicken zum Trennen" : "Beispiel laden"}
                       >
-                        <span className="np-connector__icon">
-                          <Icon name={c.icon} size={20} />
-                        </span>
+                        <BrandIcon id={id} size={22} />
                         <span className="np-connector__text">
                           <strong>{c.label}</strong>
                           <span className="muted small">{c.hint}</span>
                         </span>
                         <span className={`badge${src ? " badge--ok" : ""}`}>
-                          {busy ? "verbinde…" : src ? `verbunden · ${src.docs} Dokumente` : "Verbinden"}
+                          {busy ? "lade…" : src ? `Demo geladen` : "Beispiel laden"}
                         </span>
                       </button>
                     );
@@ -377,7 +388,7 @@ export function NewProjectPage() {
                   {ROLE_ORDER.map((role) => {
                     const r = ROLES[role];
                     return (
-                      <div key={role} className="np-role" style={{ borderTopColor: r.color }}>
+                      <div key={role} className="np-role">
                         <span className="role-dot np-role__icon" style={{ background: r.color }}>
                           <Icon name={r.icon} size={18} />
                         </span>
@@ -401,6 +412,18 @@ export function NewProjectPage() {
                       </div>
                     );
                   })}
+                </div>
+              </section>
+
+              <section className="card np-section">
+                <div>
+                  <h2>Dein Team</h2>
+                  <p className="muted np-lead">Gib jedem Agenten einen Namen und wähle sein Aussehen. Beides kannst du später auf dem Board ändern.</p>
+                </div>
+                <div className="np-crew">
+                  {ROLE_ORDER.flatMap((role) => crew.filter((a) => a.role === role)).map((a) => (
+                    <AvatarPicker key={a.id} agent={a} onChange={(patch) => updateAgent(a.id, patch)} />
+                  ))}
                 </div>
               </section>
             </div>
