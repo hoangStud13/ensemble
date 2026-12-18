@@ -26,7 +26,7 @@ export function pmDraft(message: CustomerMessage, offerTitle?: string) {
 }
 
 export function customerData(project: Project) {
-  const demo = project.id === "bistro-wien" ? bistro : undefined;
+  const demo = project.demo ? bistro : undefined;
   const docs = project.brain.filter((doc) => /^Angebot\b/i.test(doc.title));
   const normalize = (text: string) => text.trim().replace(/\r\n/g, "\n");
   const baseline = demo && docs.find((doc) => normalize(doc.content) === normalize(originalOffer));

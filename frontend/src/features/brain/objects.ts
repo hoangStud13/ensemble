@@ -63,7 +63,7 @@ export function objectGraph(docs: ParsedDoc[], options: Options, lang: Lang = ge
   const translate = (de: string) => translateTo(lang, de);
   const graph = buildGraph(docs, options.tags);
   const hasInput = docs.some(d => !d.generated);
-  const pages = docs.filter(d => (!d.source || options.mentions) && !options.hidden.has(d.type) &&
+  const pages = docs.filter(d => !options.hidden.has(d.type) &&
     (d.doc.id !== "project" || d.derived || options.mentions || !hasInput));
   const nodes = new Map<string, ObjectNode>(pages.map(p => [p.doc.id, objectFor(p, lang)]));
   const edges: GraphEdge[] = [];

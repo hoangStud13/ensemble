@@ -1,10 +1,8 @@
-import { useT } from "../../lib/i18n";
-import { T } from "../../components/T";
-import { useTeam } from "../../lib/team";
-import { isHere } from "./PresenceMenu";
 import { useState, type ReactNode } from "react";
+import { T } from "../../components/T";
+import { useT } from "../../lib/i18n";
 import { Glyph } from "./glyphs";
-import { LAYERS, MY_LAYER, PAGES } from "./mock";
+import type { OutlineItem } from "./inspect";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
@@ -23,14 +21,27 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Left column of the frontend view: pages and layers, with who is where. */
-export function PreviewNav({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: (v: boolean) => void }) {
+interface Props {
+  collapsed: boolean;
+  onCollapse: (v: boolean) => void;
+  /** Files of the built site */
+  files: string[];
+  /** The page shown in the frame; only this one is highlighted */
+  page: string;
+  onOpen: (page: string) => void;
+  /** Sections of the page in the frame, reported by the page itself */
+  outline: OutlineItem[];
+  /** Section of the picked element */
+  selectedId: number | null;
+  onFocus: (id: number) => void;
+}
+
+/** Left column of the frontend view: the pages the agents built, the sections of the open page, the other files. */
+export function PreviewNav({ collapsed, onCollapse, files, page, onOpen, outline, selectedId, onFocus }: Props) {
   const t = useT();
-  const team = useTeam();
-  const here = team.filter(m => m.online && isHere(m, "frontend"));
   if (collapsed) {
     return (
-      <aside className="ws-nav ws-nav--rail" aria-label={t("Seiten und Ebenen")}>
+      <aside className="ws-nav ws-nav--rail" aria-label={t("Seiten und Dateien")}>
         <button type="button" className="ws-nav__toggle" aria-label={t("Navigation ausklappen")} onClick={() => onCollapse(false)}>
           <Glyph.Panel collapsed />
         </button>
@@ -38,44 +49,61 @@ export function PreviewNav({ collapsed, onCollapse }: { collapsed: boolean; onCo
     );
   }
 
+  const pages = files.filter((f) => f.endsWith(".html"));
+  const others = files.filter((f) => !f.endsWith(".html"));
+
   return (
-    <aside className="ws-nav" aria-label={t("Seiten und Ebenen")}>
+    <aside className="ws-nav" aria-label={t("Seiten und Dateien")}>
       <div className="ws-nav__top">
-        <span>Navigation</span>
+        <span>{t("Navigation")}</span>
         <button type="button" className="ws-nav__toggle" aria-label={t("Navigation einklappen")} onClick={() => onCollapse(true)}>
           <Glyph.Panel collapsed={false} />
         </button>
       </div>
 
       <Section title="Seiten">
-        {PAGES.map((page) => (
-          <div key={page.id} className={`ws-nav__page ${page.active ? "ws-nav__page--on" : ""}`}>
-            <T k={page.name} />
-            <span className="ws-nav__dots">
-              {page.active && here.map((m) => (
-                <span key={m.id} className="ws-nav__dot" style={{ background: m.color }} title={m.name} />
-              ))}
-            </span>
-          </div>
+        {pages.length === 0 && <p className="ws-nav__empty">{t("Noch keine Seite gebaut.")}</p>}
+        {pages.map((f) => (
+          <button
+            type="button"
+            key={f}
+            className={`ws-nav__page ${f === page ? "ws-nav__page--on" : ""}`}
+            aria-current={f === page ? "page" : undefined}
+            onClick={() => onOpen(f)}
+          >
+            {f}
+          </button>
         ))}
       </Section>
 
-      <Section title="Ebenen">
-        {LAYERS.map((layer) => {
-          // Only the layer I am on is highlighted, in my colour. Other people are not shown here.
-          const mine = layer.id === MY_LAYER;
-          return (
-            <div
-              key={layer.id}
-              className={`ws-nav__layer ${layer.child ? "ws-nav__layer--child" : ""} ${mine ? "ws-nav__layer--on" : ""}`}
-              style={mine ? { background: `${team[0].color}24` } : undefined}
-              aria-current={mine ? "true" : undefined}
+      {pages.length > 0 && (
+        <Section title="Ebenen">
+          {outline.length === 0 && <p className="ws-nav__empty">{t("Keine Abschnitte erkannt.")}</p>}
+          {outline.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={`ws-nav__layer ws-nav__layer--pick ${item.id === selectedId ? "ws-nav__layer--picked" : ""}`}
+              style={{ paddingLeft: 28 + item.depth * 14 }}
+              aria-pressed={item.id === selectedId}
+              title={`${item.label} (<${item.tag}>)`}
+              onClick={() => onFocus(item.id)}
             >
-              {layer.kind} <T k={layer.name} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </Section>
+      )}
+
+      {others.length > 0 && (
+        <Section title="Dateien">
+          {others.map((f) => (
+            <div key={f} className="ws-nav__layer ws-nav__layer--child">
+              {f}
             </div>
-          );
-        })}
-      </Section>
+          ))}
+        </Section>
+      )}
     </aside>
   );
 }

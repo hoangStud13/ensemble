@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { BuildState } from "../../../../shared/build";
 import { RoleIcon } from "../../components/RoleIcon";
 import { T } from "../../components/T";
+import type { BuildStatus } from "../../lib/build";
 import { inkOn } from "../../lib/color";
-import { EN } from "../../i18n";
 import { useT } from "../../lib/i18n";
-import { AGENT_STATUS } from "../../lib/roles";
-import { useTeam, type TeamMember } from "../../lib/team";
-import type { Agent } from "../../lib/types";
-import { useRoomContext } from "../presence/usePresence";
+import { useTeam } from "../../lib/team";
 import { Glyph } from "./glyphs";
 
 export type View = "frontend" | "backend";
 
-/** Anyone shown as a round initials avatar: a mocked person or a team member. */
+/** Anyone shown as a round initials avatar: a project member or the author of a note. */
 export interface Face {
   name: string;
   color: string;
@@ -21,9 +19,31 @@ export interface Face {
   ink?: string;
 }
 
+const COLORS: [string, string][] = [
+  ["#F76B15", "#18181B"],
+  ["#3E63DD", "#fff"],
+  ["#30A46C", "#18181B"],
+  ["#D6409F", "#18181B"],
+  ["#8E4EC6", "#fff"],
+  ["#12A594", "#18181B"],
+];
+
 function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+  const initials = name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  return initials || "?";
+}
+
+/** A stable colour per name, so a person looks the same on every laptop. For names that are not a member (anymore). */
+export function faceOf(name: string): Face {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const [color, ink] = COLORS[hash % COLORS.length]!;
+  return { name, initials: initialsOf(name), color, ink };
 }
 
 export function Avatar({ p, size, ring }: { p: Face; size: number; ring?: string }) {
@@ -45,74 +65,12 @@ export function Avatar({ p, size, ring }: { p: Face; size: number; ring?: string
   );
 }
 
-/** Is the team member in the Preview, in the same view as you? */
-export function isHere(m: TeamMember, view: View): boolean {
-  return m.tab === "preview" && (!m.activityVars?.view || (m.activityVars.view === "Backend") === (view === "backend"));
-}
-
-/** Jump to where a colleague is: their workspace tab, or their view inside the Preview. */
-export function followTarget(m: TeamMember): { tab: string } | { view: View } {
-  if (m.tab && m.tab !== "preview") return { tab: m.tab };
-  return { view: m.activityVars?.view === "Backend" ? "backend" : "frontend" };
-}
-
-/** One row of "Wer arbeitet woran": avatar, name, what the person does, and where to find them. */
-export function TeamRow({ m, view, onFollow, size = 28 }: { m: TeamMember; view: View; onFollow: (m: TeamMember) => void; size?: number }) {
-  const t = useT();
-  return (
-    <div className={`ws-pmenu__row ${m.online ? "" : "ws-pmenu__row--off"}`} data-member={m.name} style={{ "--peer": m.color } as CSSProperties}>
-      <Avatar p={m} size={size} />
-      <span className="ws-pmenu__text">
-        <b>
-          {m.name}
-          {m.me && <span className="ws-muted"> {t("(du)")}</span>}
-        </b>
-        <span>{m.online && m.activity ? t(m.activity, m.activityVars) : t("offline")}</span>
-      </span>
-      {m.me || !m.online ? null : isHere(m, view) ? (
-        <span className="ws-pmenu__side">
-          <T k="hier" />
-        </span>
-      ) : (
-        <button type="button" className="ws-link" onClick={() => onFollow(m)}>
-          <T k="öffnen →" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** One row per agent that is busy right now: role icon, current step and status. */
-export function AgentRows({ agents }: { agents: Agent[] }) {
-  const t = useT();
-  const busy = agents.filter((a) => a.status !== "idle");
-  if (busy.length === 0) return <p className="ws-pmenu__empty ws-muted">{t("Alle Agenten sind gerade frei.")}</p>;
-  return (
-    <>
-      {busy.map((a) => (
-        <div key={a.id} className="ws-pmenu__row" data-agent={a.role}>
-          <RoleIcon role={a.role} size={28} />
-          <span className="ws-pmenu__text">
-            <b>{a.name}</b>
-            <span>{a.step && Object.hasOwn(EN, a.step) ? t(a.step) : a.step ?? t(AGENT_STATUS[a.status])}</span>
-          </span>
-          <span className={`ws-pmenu__state ws-pmenu__state--${a.status}`}>
-            <T k={AGENT_STATUS[a.status]} />
-          </span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** Top-right presence button of the frontend view: the real team and the busy agents, with what everybody does. */
-export function PresenceMenu({ view, agents, onFollow }: { view: View; agents: Agent[]; onFollow: (m: TeamMember) => void }) {
+/** Top-right button: who is in the project right now and where they stand in the review. */
+export function PresenceMenu({ status, state }: { status: BuildStatus; state: BuildState | null }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const team = useTeam();
-  const { status, max } = useRoomContext();
   const t = useT();
-  const online = team.filter((m) => m.online);
 
   useEffect(() => {
     if (!open) return;
@@ -130,10 +88,19 @@ export function PresenceMenu({ view, agents, onFollow }: { view: View; agents: A
     };
   }, [open]);
 
-  const follow = (m: TeamMember) => {
-    setOpen(false);
-    onFollow(m);
+  // The members of the project, you first; online comes from the server's open event streams.
+  const people = team.filter((m) => m.online);
+  // Members that are not connected right now, shown as such so nobody wonders where they are.
+  const offline = team.filter((m) => !m.online);
+  const doing = (id: string): string => {
+    if (!state) return t("nicht verbunden");
+    if (state.phase === "planning") return t("wartet auf den Plan des PM");
+    if (state.phase === "building") return t("schaut dem Team zu");
+    if (state.phase === "review") return state.confirmed.includes(id) ? t("hat bestätigt") : t("prüft Version {n}", { n: state.iteration });
+    if (state.phase === "approved") return t("hat freigegeben");
+    return t("bereitet vor");
   };
+  const live = Boolean(state) && status === "online";
 
   return (
     <div className="ws-pmenu" ref={rootRef}>
@@ -142,16 +109,16 @@ export function PresenceMenu({ view, agents, onFollow }: { view: View; agents: A
         className="ws-pmenu__btn"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={t("Wer arbeitet woran, {n} online", { n: online.length })}
+        aria-label={t("Wer ist dabei, {n} online", { n: people.length })}
       >
         <span className="ws-pmenu__avs">
-          {online.slice(0, 5).map((m) => (
+          {people.slice(0, 5).map((m) => (
             <Avatar key={m.id} p={m} size={28} ring="var(--ws-chip)" />
           ))}
         </span>
-        <span className={`ws-pmenu__live ws-pmenu__live--${status}`}>
+        <span className={`ws-pmenu__live ws-pmenu__live--${live ? "online" : "offline"}`}>
           <span className="ws-dot" />
-          <T k="{n} online" vars={{ n: online.length }} />
+          {live ? <T k="{n} live" vars={{ n: people.length }} /> : <T k="offline" />}
         </span>
         <span className={`ws-chevron ${open ? "ws-chevron--open" : ""}`}>
           <Glyph.Chevron open={false} />
@@ -159,22 +126,51 @@ export function PresenceMenu({ view, agents, onFollow }: { view: View; agents: A
       </button>
 
       {open && (
-        <div className="ws-pmenu__pop" role="region" aria-label={t("Wer arbeitet woran")}>
-          <p className="ws-label">{t("Wer arbeitet woran")}</p>
-          {team.map((m) => (
-            <TeamRow key={m.id} m={m} view={view} onFollow={follow} />
+        <div className="ws-pmenu__pop" role="region" aria-label={t("Wer ist dabei")}>
+          <p className="ws-label">{t("Wer ist dabei")}</p>
+          {people.map((m) => (
+            <div key={m.id} className="ws-pmenu__row" data-member={m.name}>
+              <Avatar p={m} size={28} />
+              <span className="ws-pmenu__text">
+                <b>
+                  {m.name}
+                  {m.me && <span className="ws-muted"> {t("(du)")}</span>}
+                </b>
+                <span>{doing(m.id)}</span>
+              </span>
+            </div>
           ))}
-          <p className="ws-label ws-pmenu__sub">{t("Agenten")}</p>
-          <AgentRows agents={agents} />
-          <p className="ws-pmenu__foot">
-            {status === "online"
-              ? t("Live-Raum verbunden, {n}/{max} Fenster", { n: online.filter((m) => m.live || m.me).length, max })
-              : status === "full"
-                ? t("Raum voll, maximal {max} Personen.", { max })
-                : status === "connecting"
-                  ? t("Verbinde…")
-                  : t("Keine Verbindung zum Live-Raum.")}
-          </p>
+          {offline.map((m) => (
+            <div key={m.id} className="ws-pmenu__row ws-pmenu__row--off" data-member={m.name}>
+              <Avatar p={m} size={28} />
+              <span className="ws-pmenu__text">
+                <b>{m.name}</b>
+                <span>
+                  {state?.phase === "review"
+                    ? state.confirmed.includes(m.id)
+                      ? t("offline · hat bestätigt")
+                      : t("offline · Bestätigung offen")
+                    : t("offline")}
+                </span>
+              </span>
+            </div>
+          ))}
+          {state && state.team.some((a) => a.status === "working") && (
+            <>
+              <p className="ws-label ws-pmenu__sub">{t("Agenten")}</p>
+              {state.team
+                .filter((a) => a.status === "working")
+                .map((a) => (
+                  <div key={a.id} className="ws-pmenu__row" data-agent={a.role}>
+                    <RoleIcon role={a.role} size={28} />
+                    <span className="ws-pmenu__text">
+                      <b>{a.name}</b>
+                      <span>{a.step ?? t("arbeitet")}</span>
+                    </span>
+                  </div>
+                ))}
+            </>
+          )}
         </div>
       )}
     </div>

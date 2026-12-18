@@ -3,22 +3,15 @@
 // - [[Wikilinks]] in the text connect notes (relation "verlinkt")
 // From this we derive types, typed relations, backlinks and the graph.
 import { parse } from "yaml";
-import type { BrainDoc, Project, Role, Source, Ticket } from "../../lib/types";
+import type { BrainDoc, Project } from "../../lib/types";
 import { EN } from "../../i18n";
 import { getLang, translateTo, type Lang } from "../../lib/i18n";
 import { deriveNotes } from "./analyze";
-import { CONNECTORS } from "../../lib/roles";
 
 /** Relation names come from frontmatter keys too, so unknown ones stay as written instead of counting as missing. */
 export function relLabel(rel: string, lang: Lang = getLang()): string {
   const de = rel.replaceAll("_", " ");
   return lang === "en" ? EN[de] ?? EN[rel] ?? de : de;
-}
-
-/** Display name of a source; connector and note sources are named by the app, uploads keep their file name. */
-export function sourceName(s: Source, lang: Lang = getLang()): string {
-  if (s.connector) return translateTo(lang, CONNECTORS[s.connector].label);
-  return s.kind === "text" ? translateTo(lang, "Notizen") : s.name;
 }
 
 export type NoteType =
@@ -68,7 +61,6 @@ export interface ParsedDoc {
   generated?: boolean;
   /** generated entity page (client, person, project, detected rule …): a target for mentions like a curated note */
   derived?: boolean;
-  source?: Source;
 }
 
 const LINK = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g;
@@ -131,7 +123,7 @@ export function resolve(docs: ParsedDoc[], r: Relation) {
   return r.targetId ? docs.find(d => d.doc.id === r.targetId) : findByTitle(docs, r.target);
 }
 
-export type Knowledge = Pick<Project, "brain" | "sources" | "description" | "client" | "customer" | "tickets"> & { name?: string };
+export type Knowledge = Pick<Project, "brain" | "description" | "client" | "customer" | "tickets"> & { name?: string };
 
 // Compile a fresh wiki from inputs. Never write inferred claims back into the sources.
 // The structure (ids, relations, derived titles) is the same in both languages; only generated labels differ.
@@ -152,15 +144,6 @@ export function compileWiki(p: Knowledge, lang: Lang = getLang()): ParsedDoc[] {
     if (sender) page.relations.push({ rel: "von", target: m.from, targetId: sender.doc.id });
     docs.push({ ...page, type: "quelle", generated: true });
   }
-  const sources = new Map<string, ParsedDoc>();
-  for (const s of p.sources) {
-    if (!p.brain.some(d => d.sourceId === s.id)) continue;
-    const page = parseDoc({ id: "source-" + s.id, title: translate("Quelle: {name}", { name: sourceName(s, lang) }), content: translate(s.kind === "mcp" ? "MCP-Beispieldaten" : s.kind === "text" ? "Eingaben aus dem Team" : "Hochgeladene Datei") });
-    page.generated = true;
-    page.type = "quelle";
-    page.source = s;
-    sources.set(s.id, page);
-  }
   for (const d of docs) {
     const ticket = p.tickets.find(t => t.id === d.doc.ticketId);
     const ticketPage = ticket && docs.find(page => page.doc.id === "ticket-" + ticket.id);
@@ -178,16 +161,11 @@ export function compileWiki(p: Knowledge, lang: Lang = getLang()): ParsedDoc[] {
         d.relations.push({ rel: "erwähnt", target: other.doc.title, targetId: other.doc.id });
       }
     }
-    const source = sources.get(d.doc.sourceId ?? "");
-    if (source) d.relations.push({ rel: "stammt aus", target: source.doc.title, targetId: source.doc.id });
     if (d !== project && !d.relations.length) {
       d.relations.push({ rel: "gehört zu", target: project.doc.title, targetId: project.doc.id });
     }
   }
-  for (const page of sources.values()) {
-    page.relations.push({ rel: "gehört zu", target: project.doc.title, targetId: project.doc.id });
-  }
-  return [...docs, ...sources.values()];
+  return docs;
 }
 
 export interface Backlink {
@@ -240,27 +218,6 @@ export function buildGraph(docs: ParsedDoc[], withTags: boolean): { nodes: Graph
     }
   }
   return { nodes: [...nodes.values()], edges };
-}
-
-const readingOrder: Record<Role, NoteType[]> = {
-  pm: ["anforderung", "angebot", "meeting", "kunde"],
-  frontend: ["feature", "regel", "anforderung"],
-  backend: ["regel", "feature", "anforderung"],
-  qa: ["regel", "anforderung", "feature"],
-};
-
-/** Every role sees the same pages. Task and role only change reading order. */
-export function agentContext(docs: ParsedDoc[], role: Role, ticket: Ticket) {
-  const task = (ticket.title + " " + ticket.description).toLowerCase();
-  const score = (page: ParsedDoc) => {
-    if (page.doc.ticketId === ticket.id) return 100;
-    if (page.doc.decision) return 90;
-    if (task.includes(page.doc.title.toLowerCase())) return 80;
-    const rank = readingOrder[role].indexOf(page.type);
-    return rank >= 0 ? 10 - rank : page.generated ? 0 : 1;
-  };
-  // Ticket pages mirror the board; the agent already has its ticket.
-  return docs.filter(d => d.type !== "ticket").sort((a, b) => score(b) - score(a));
 }
 
 export const wikiFilename = (d: ParsedDoc) => "page-" + encodeURIComponent(d.doc.id) + ".md";

@@ -1,16 +1,6 @@
-import { useT } from "../../lib/i18n";
 import type { ReactNode } from "react";
-import { Glyph } from "./glyphs";
-import {
-  ACTIVITY,
-  FLOW,
-  FLOW_EDGES,
-  FLOW_EDGE_LABELS,
-  FLOW_NODES,
-  FLOW_PIN,
-  PEOPLE,
-  type NodeIcon,
-} from "./mock";
+import { useT } from "../../lib/i18n";
+import { FLOW, FLOW_EDGES, FLOW_EDGE_LABELS, FLOW_NODES, type NodeIcon } from "./mock";
 
 /** Icon tile of a node: neutral, blue (service) or lime (AI). */
 const ICONS: Record<NodeIcon, { tone: "neutral" | "blue" | "lime"; body: ReactNode }> = {
@@ -70,8 +60,8 @@ const ICONS: Record<NodeIcon, { tone: "neutral" | "blue" | "lime"; body: ReactNo
   },
 };
 
-/** Backend view: the realtime backend as a flow of nodes, with who works on which node. */
-export function BackendCanvas({ comment, threadCount }: { comment: () => void; threadCount: number }) {
+/** Backend view: a fixed example architecture as a flow of nodes, clearly marked as an illustration. */
+export function BackendCanvas() {
   const t = useT();
   return (
     <>
@@ -106,7 +96,7 @@ export function BackendCanvas({ comment, threadCount }: { comment: () => void; t
           {FLOW_NODES.map((n) => {
             const icon = ICONS[n.icon];
             return (
-              <div key={n.id} data-area={n.id} className={`ws-node ${n.state ? `ws-node--${n.state}` : ""}`} style={{ left: n.left, top: n.top }}>
+              <div key={n.id} className={`ws-node ${n.state ? `ws-node--${n.state}` : ""}`} style={{ left: n.left, top: n.top }}>
                 <svg className={`ws-node__icon ws-node__icon--${icon.tone}`} width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
                   <rect width="36" height="36" rx="9" stroke="none" />
                   {icon.body}
@@ -130,33 +120,18 @@ export function BackendCanvas({ comment, threadCount }: { comment: () => void; t
             </div>
           ))}
 
-          <button onClick={comment}
-            type="button"
-            className="ws-pin ws-pin--flow"
-            aria-label={t(FLOW_PIN.label, {n: threadCount})}
-            style={{ left: FLOW_PIN.left, top: FLOW_PIN.top, background: PEOPLE[FLOW_PIN.who].color, color: PEOPLE[FLOW_PIN.who].ink }}
-          >
-            {threadCount}
-          </button>
-
           <div className="ws-flow__legend">
-            <span>━ live</span>
-            <span>┅ {t("geplant")}</span>
+            <span>━ {t("Datenfluss")}</span>
+            <span>┅ {t("geplant (im Beispiel)")}</span>
             <span className="ws-flow__label--ai">━ {t("AI-Pfad")}</span>
           </div>
         </div>
       </div>
 
-      <section className="ws-activity" aria-label={t("Aktivität")}>
-        {ACTIVITY.map((a) => (
-          <div key={a.id} className="ws-activity__card">
-            <b className={a.deploy ? "ws-flow__label--ai" : undefined}>{a.who}</b>{" "}
-            {a.before && <span className="ws-muted">{t(a.before)} </span>}
-            {a.mono && <span className="ws-mono">{a.mono} </span>}
-            <span className="ws-muted">{t(a.text)}</span>
-          </div>
-        ))}
-      </section>
+      <p className="ws-flow-note" role="note">
+        {t("Beispiel-Architektur: eine feste Illustration, wie ein Echtzeit-Backend aussehen kann. Sie zeigt nicht den Stand dieses Projekts.")}{" "}
+        {t("Was die Agenten wirklich gebaut haben, steht in der Ansicht Frontend und im Board.")}
+      </p>
     </>
   );
 }

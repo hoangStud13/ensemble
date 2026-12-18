@@ -2,10 +2,11 @@ import { useState, type DragEvent } from "react";
 
 export const DRAG_TYPE = "text/plain";
 
-/** Props for a draggable ticket. */
-export function dragTicket(ticketId: string) {
+/** Props for a draggable ticket; not draggable while the server locks ticket changes. */
+export function dragTicket(ticketId: string, enabled = true) {
+  if (!enabled) return { draggable: false as const };
   return {
-    draggable: true,
+    draggable: true as const,
     onDragStart: (e: DragEvent) => {
       e.stopPropagation();
       e.dataTransfer.setData(DRAG_TYPE, ticketId);
@@ -15,8 +16,9 @@ export function dragTicket(ticketId: string) {
 }
 
 /** Shared drop-target behaviour: highlight while dragging over, call onDrop with the ticket id. */
-export function useDrop(onDrop: (ticketId: string) => void) {
+export function useDrop(onDrop: (ticketId: string) => void, enabled = true) {
   const [over, setOver] = useState(false);
+  if (!enabled) return { over: false, props: {} };
   return {
     over,
     props: {

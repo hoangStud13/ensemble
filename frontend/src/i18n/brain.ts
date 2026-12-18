@@ -4,14 +4,11 @@ const en: Record<string, string> = {
   Graph: "Graph",
   Dokument: "Document",
   Wiki: "Wiki",
-  "Wiki hinzugefügt: {title}": "Wiki page added: {title}",
-  "Wiki bearbeitet: {title}": "Wiki page edited: {title}",
   Notizen: "Notes",
   Projektwissen: "Project knowledge",
   "{n} von {total}": "{n} of {total}",
   "Projektwissen durchsuchen": "Search project knowledge",
   "Titel und Inhalte durchsuchen": "Search titles and content",
-  "Alle Quellen": "All sources",
   Datei: "File",
   Notiz: "Note",
   "Beispieldaten aus Bistro Wien": "Sample data from Bistro Wien",
@@ -37,7 +34,6 @@ const en: Record<string, string> = {
   Abbrechen: "Cancel",
   Speichern: "Save",
   Bearbeiten: "Edit",
-  "Original anzeigen": "Show original",
   "Wähle ein Dokument aus oder füge eine Quelle hinzu.": "Select a document or add a source.",
   Tags: "Tags",
   "Verbindungen von ({n})": "Linked from ({n})",
@@ -62,8 +58,6 @@ const en: Record<string, string> = {
   "Offener Link": "Open link",
 
   // OntologyView
-  "Agentenkontext (Simulation)": "Agent context (simulation)",
-  "Die ersten drei Seiten je Aufgabe. Bestätigte Antworten haben Vorrang.": "The first three pages per task. Confirmed answers take priority.",
   "Keine aktive Aufgabe": "No active task",
   "Wiki-Index": "Wiki index",
   "Gemeinsame Markdown-Seiten für PM, Frontend, Backend und QA.": "Shared Markdown pages for PM, Frontend, Backend and QA.",
@@ -74,9 +68,6 @@ const en: Record<string, string> = {
   // ontology.ts: generated pages
   Projektbriefing: "Project briefing",
   "Nachricht von {name}": "Message from {name}",
-  "Quelle: {name}": "Source: {name}",
-  "MCP-Beispieldaten": "MCP sample data",
-  "Eingaben aus dem Team": "Input from the team",
   "Hochgeladene Datei": "Uploaded file",
 
   // Note types (NOTE_TYPES labels)
@@ -158,6 +149,20 @@ const en: Record<string, string> = {
   "Zum Kunden": "View customer",
   "Automatisch erkannt, ungeprüft": "Detected automatically, unverified",
   "Zusatzangebot": "Additional quote",
+
+  // Server-backed knowledge base (kinds, read-only rules, agent context)
+  "Dieses Wissen geht bei jedem Prompt an alle Agenten mit.": "This knowledge goes to every agent with every prompt.",
+  "Alle Arten": "All kinds",
+  Kontext: "Context",
+  Agent: "Agent",
+  Beschluss: "Decision record",
+  "„{title}“ aus dem Projektwissen löschen?": "Delete “{title}” from the project knowledge?",
+  "Jeder Agent bekommt bei jedem Prompt das ganze Projektwissen mit: {n} Dokument.":
+    "Every agent gets the whole project knowledge with every prompt: {n} document.",
+  "Jeder Agent bekommt bei jedem Prompt das ganze Projektwissen mit: {n} Dokumente.":
+    "Every agent gets the whole project knowledge with every prompt: {n} documents.",
+  "Zuerst der Kontext, dann die Beschlüsse, dann die Notizen der Agenten. Sehr lange Dokumente werden gekürzt.":
+    "Context first, then decisions, then the agents’ notes. Very long documents are shortened.",
 };
 
 export default en;

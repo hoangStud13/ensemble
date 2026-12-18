@@ -1,105 +1,5 @@
-// Sample threads, AI replies and diagrams. Live presence and comments come from the project room.
-export type PersonId = "max" | "aylin" | "jonas";
-
-export interface Person {
-  id: PersonId;
-  name: string;
-  initials: string;
-  color: string;
-  /** Text colour on top of `color` */
-  ink: string;
-}
-
-export const PEOPLE: Record<PersonId, Person> = {
-  max: { id: "max", name: "Max", initials: "M", color: "#3E63DD", ink: "#fff" },
-  aylin: { id: "aylin", name: "Aylin", initials: "A", color: "#30A46C", ink: "#18181B" },
-  jonas: { id: "jonas", name: "Jonas", initials: "J", color: "#D6409F", ink: "#18181B" },
-};
-
-export interface Comment {
-  id: string;
-  who: PersonId | "me";
-  time: string;
-  text: string;
-}
-
-export interface AiMessage {
-  id: string;
-  from: "me" | "ai";
-  text: string;
-}
-
-/** What the side panel needs for one view. */
-export interface PanelData {
-  comments: Comment[];
-  commentPlaceholder: string;
-  aiMessages: AiMessage[];
-  /** Mocked answer to every question */
-  aiReply: string;
-  aiPlaceholder: string;
-  context: { label: string; mono?: boolean }[];
-}
-
-// ---------- Frontend ----------
-export interface PageItem {
-  id: string;
-  name: string;
-  active?: boolean;
-}
-
-export const PAGES: PageItem[] = [
-  { id: "home", name: "Startseite", active: true },
-  { id: "products", name: "Produkte" },
-  { id: "checkout", name: "Checkout" },
-];
-
-export interface LayerItem {
-  id: string;
-  /** "#" section, "T" text, "▢" box */
-  kind: "#" | "T" | "▢";
-  name: string;
-  child?: boolean;
-}
-
-export const LAYERS: LayerItem[] = [
-  { id: "nav", kind: "#", name: "Navigation" },
-  { id: "hero", kind: "#", name: "Hero-Sektion" },
-  { id: "headline", kind: "T", name: "Headline", child: true },
-  { id: "cta", kind: "▢", name: "Button „Jetzt probieren“", child: true },
-  { id: "features", kind: "#", name: "Features" },
-  { id: "card-roast", kind: "▢", name: "Karte · Röstung", child: true },
-  { id: "card-sub", kind: "▢", name: "Karte · Abo", child: true },
-  { id: "card-ship", kind: "▢", name: "Karte · Versand", child: true },
-  { id: "footer", kind: "#", name: "Footer" },
-];
-
-/** The layer the logged-in person is on. Only this one is highlighted in the navigation. */
-export const MY_LAYER = "hero";
-
-export const FRONTEND_SELECTION = { title: "Hero-Sektion" };
-
-export const FRAME = { label: "Desktop · Startseite", size: "1440 × 2100", aiHint: "AI · 2 Headline-Varianten bereit" };
-
-export const FRONTEND_PANEL: PanelData = {
-  comments: [
-    { id: "c1", who: "max", time: "vor 4 Min", text: "Die Headline bricht auf dem Handy in vier Zeilen um. Geht es kürzer?" },
-    { id: "c2", who: "aylin", time: "vor 1 Min", text: "@AI schlag bitte zwei kürzere Varianten vor." },
-  ],
-  commentPlaceholder: "Antworten, @ erwähnt Personen oder AI",
-  aiMessages: [
-    {
-      id: "a1",
-      from: "ai",
-      text: "Zwei kürzere Varianten für die Headline:\n„Langsam geröstet. Am Nordmeer.“\n„Kaffee mit Ruhe geröstet.“\nIch habe beide als Varianten neben den Frame gelegt.",
-    },
-  ],
-  aiReply:
-    "Verstanden. Ich arbeite an der Hero-Sektion und lege das Ergebnis als Variante auf den Canvas. Alle im Raum sehen es sofort.",
-  aiPlaceholder: "Was soll die AI mit der Auswahl tun?",
-  context: [{ label: "# Hero-Sektion" }, { label: "{n} Kommentare" }, { label: "Design-Tokens" }],
-};
-
-// ---------- Backend ----------
+// The backend view of the preview: a fixed example architecture, the same for every project.
+// It is an illustration only and is labelled as such in the UI; nothing here is live or project data.
 
 export type NodeIcon = "browser" | "socket" | "rooms" | "broadcast" | "ai" | "sync" | "storage";
 
@@ -111,18 +11,18 @@ export interface FlowNode {
   icon: NodeIcon;
   left: number;
   top: number;
-  /** selected: someone has it open, agent: the AI works here, planned: not built yet */
-  state?: "selected" | "agent" | "planned";
+  /** planned: drawn dashed, as a later step of the example */
+  state?: "planned";
 }
 
-export const FLOW = { width: 1056, height: 500, title: "Echtzeit-Backend", subtitle: "Live-Cursor heute, Board-Sync und AI als Nächstes" };
+export const FLOW = { width: 1056, height: 500, title: "Beispiel-Architektur", subtitle: "Feste Illustration eines Echtzeit-Backends, nicht aus diesem Projekt erzeugt" };
 
 export const FLOW_NODES: FlowNode[] = [
   { id: "browser", label: "Browser", sub: "Trigger · bis 5 Personen", icon: "browser", left: 48, top: 120 },
   { id: "socket", label: "WebSocket", sub: "/ws · nginx", subMono: true, icon: "socket", left: 304, top: 120 },
-  { id: "rooms", label: "Rooms", sub: "max. 5 pro Raum", icon: "rooms", left: 560, top: 120, state: "selected" },
+  { id: "rooms", label: "Rooms", sub: "max. 5 pro Raum", icon: "rooms", left: 560, top: 120 },
   { id: "broadcast", label: "Broadcast", sub: "Cursor an alle, ~30 Hz", icon: "broadcast", left: 816, top: 120 },
-  { id: "ai", label: "AI-Agent", sub: "liest Board, antwortet", icon: "ai", left: 304, top: 360, state: "agent" },
+  { id: "ai", label: "AI-Agent", sub: "liest Board, antwortet", icon: "ai", left: 304, top: 360 },
   { id: "sync", label: "Yjs Board-Sync", sub: "geplant", icon: "sync", left: 560, top: 360, state: "planned" },
   { id: "storage", label: "S3-Snapshots", sub: "geplant", icon: "storage", left: 816, top: 360, state: "planned" },
 ];
@@ -150,41 +50,3 @@ export const FLOW_EDGE_LABELS = [
   { text: "Board-Änderungen", left: 668, top: 268, width: 128, ai: false },
   { text: "AI-Antwort", left: 412, top: 268, width: 80, ai: true },
 ];
-
-export const FLOW_PIN = { who: "jonas" as PersonId, left: 738, top: 346, label: "Kommentar-Thread am Yjs Board-Sync, {n} Beiträge" };
-
-export const ACTIVITY: { id: string; who: string; deploy?: boolean; before?: string; mono?: string; text: string }[] = [
-  { id: "1", who: "Max", before: "hat", mono: "room.ts", text: "geändert · vor 2 Min" },
-  { id: "2", who: "Aylin", text: "hat den AI-Agent mit WebSocket verbunden · vor 6 Min" },
-  { id: "3", who: "Deploy", deploy: true, text: "main → Elastic Beanstalk erfolgreich · vor 12 Min" },
-];
-
-export const BRANCH_STATUS = "main · live auf AWS";
-
-export const NODE_SELECTION = {
-  title: "Rooms",
-  file: "backend/src/rooms/room.ts",
-  details: [
-    ["Max. Personen", "5 pro Raum"],
-    ["Heartbeat", "15 s"],
-    ["Läuft auf", "EB · eu-north-1"],
-  ] as [string, string][],
-};
-
-export const BACKEND_PANEL: PanelData = {
-  comments: [
-    { id: "c1", who: "aylin", time: "vor 8 Min", text: "Können wir das Limit pro Raum über eine Umgebungsvariable setzen?" },
-    { id: "c2", who: "max", time: "vor 5 Min", text: "Geht schon: MAX_USERS_PER_ROOM. Ich dokumentiere es noch." },
-  ],
-  commentPlaceholder: "Kommentar zum Node",
-  aiMessages: [
-    {
-      id: "a1",
-      from: "ai",
-      text: "Rooms hält den Raum-Status nur im Arbeitsspeicher.\nFür mehr als eine Instanz braucht ihr Routing pro Raum.\nSoll ich dafür einen Plan als Kommentar anlegen?",
-    },
-  ],
-  aiReply: "Ich schaue mir room.ts an und hänge meinen Vorschlag als Kommentar an den Node. Max sieht ihn sofort.",
-  aiPlaceholder: "Frag die AI zu diesem Node",
-  context: [{ label: "# Rooms" }, { label: "room.ts", mono: true }, { label: "{n} Kommentare" }],
-};

@@ -1,10 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Channel, ConversationEntry, Offer } from "../../demo/customer";
 import type { CustomerMessage } from "../../lib/types";
+import { useBuild } from "../../lib/build";
 import { PersonAvatar } from "../../components/AgentAvatar";
 import { T } from "../../components/T";
-import { translate, useLang, useT } from "../../lib/i18n";
-import { logEntry } from "../../lib/store";
+import { useLang, useT } from "../../lib/i18n";
 import { useTeam } from "../../lib/team";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { Markdown } from "../brain/markdown";
@@ -50,36 +50,50 @@ function Draft({request, update, me}: Reviewer & {request: CustomerMessage}) {
   const [scope,setScope] = useState(!!request.review);
   const [cost,setCost] = useState(!!request.review);
   const [feedback, setFeedback] = useState("");
+  const [saving, setSaving] = useState(false);
   const draft = useRef<HTMLParagraphElement>(null);
+  const { logApproval } = useBuild();
   const t = useT();
 
-  function check(nextScope: boolean, nextCost: boolean) {
+  async function check(nextScope: boolean, nextCost: boolean) {
     setScope(nextScope);
     setCost(nextCost);
     setFeedback("");
     const checked = nextScope && nextCost;
     if (checked === !!request.review) return;
-    const review = checked ? {by: me, at: Date.now()} : undefined;
-    const action = checked ? translate("hat Umfang und Kosten geprüft") : translate("hat die Prüfung zurückgenommen");
-    const event = logEntry(me, `${action} · ${translate("Antwortentwurf für {name}", {name: request.from})} · ${request.text}`, "kunde");
-    update((p) => ({
-      ...p,
-      customer: p.customer.map((m) => m.id === request.id ? {...m, review} : m),
-      log: [...p.log, event],
-    }));
+    const setReview = (review: CustomerMessage["review"]) =>
+      update((p) => ({...p, customer: p.customer.map((m) => m.id === request.id ? {...m, review} : m)}));
+    if (!checked) {
+      setReview(undefined);
+      return;
+    }
+    // The sign-off is a release (who, what, when): it goes on record on the server for everyone first,
+    // and only counts here once the server took it.
+    setSaving(true);
+    const ok = await logApproval(`Umfang und Kosten geprüft · ${t("Antwortentwurf für {name}", {name: request.from})} · ${request.text}`);
+    setSaving(false);
+    if (ok) {
+      setReview({by: me, at: Date.now()});
+    } else {
+      setCost(false);
+      setFeedback(t("Die Freigabe konnte nicht protokolliert werden. Bitte erneut versuchen."));
+    }
   }
 
-  function send() {
-    update((p) => {
-      const current = p.customer.find(m => m.id === request.id);
-      if (!current?.review || !current.draft || current.sentAt) return p;
-      const event = logEntry(me, translate("hat die Antwort an {name} als gesendet markiert", {name: current.from}), "kunde");
-      return {
-        ...p,
-        customer: p.customer.map(m => m.id === current.id ? {...m, sentAt: event.at, sentBy: me} : m),
-        log: [...p.log, event],
-      };
-    });
+  async function send() {
+    if (!request.review || !request.draft || request.sentAt) return;
+    // F10: sending is a release by a human; it goes on record on the server (who, what, when) first.
+    setSaving(true);
+    const ok = await logApproval(`Antwort an ${request.from} als gesendet markiert · ${request.text}`);
+    setSaving(false);
+    if (!ok) {
+      setFeedback(t("Die Freigabe konnte nicht protokolliert werden. Bitte erneut versuchen."));
+      return;
+    }
+    update((p) => ({
+      ...p,
+      customer: p.customer.map((m) => m.id === request.id && m.review && !m.sentAt ? {...m, sentAt: Date.now(), sentBy: me} : m),
+    }));
   }
 
   async function copy() {
@@ -115,11 +129,11 @@ function Draft({request, update, me}: Reviewer & {request: CustomerMessage}) {
       </small>
     </> : <>
       <div className="checklist" role="group" aria-label={t("Persönliche Prüfung vor dem Versand")}>
-        <label><input type="checkbox" checked={scope} onChange={(e) => check(e.target.checked,cost)} /><T k="Umfang geprüft" /></label>
-        <label><input type="checkbox" checked={cost} onChange={(e) => check(scope,e.target.checked)} /><T k="Kosten geprüft" /></label>
+        <label><input type="checkbox" checked={scope} disabled={saving} onChange={(e) => void check(e.target.checked,cost)} /><T k="Umfang geprüft" /></label>
+        <label><input type="checkbox" checked={cost} disabled={saving} onChange={(e) => void check(scope,e.target.checked)} /><T k="Kosten geprüft" /></label>
         <span className="draft-actions">
           <button className="outline copy" disabled={!request.review} onClick={copy}><Glyph name="copy" /><T k="Entwurf kopieren" /></button>
-          <button className="solid" disabled={!request.review} onClick={send}><Glyph name="check" /><T k="Als gesendet markieren" /></button>
+          <button className="solid" disabled={!request.review || saving} onClick={() => void send()}><Glyph name="check" /><T k="Als gesendet markieren" /></button>
         </span>
       </div>
       <small className="caption byline">{request.review ? <>

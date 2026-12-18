@@ -5,16 +5,17 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@aws-sdk/client-s3": "^3.1193.0",
     "ensemble": "file:..",
-    "livekit-server-sdk": "^2.21.0",
-    "ws": "^8.23.3"
+    "livekit-server-sdk": "^2.21.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"

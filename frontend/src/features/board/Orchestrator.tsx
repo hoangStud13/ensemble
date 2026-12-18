@@ -1,20 +1,35 @@
-// Orchestrator view: the hierarchy (Team → PM → Frontend/Backend/QA), task assignment by drag and drop,
-// and the communication between agents and people as messages travelling along the connections.
+// Orchestrator view: the hierarchy (Team → PM → Frontend/Backend/QA) with what each agent does right now,
+// task assignment by drag and drop, and the messages between agents as they appear in the server's event
+// log, travelling along the connections. Nothing here is simulated.
 // The diagram can be zoomed and panned (see zoom.ts); the message feed lives in the board's right rail.
 import { useEffect, useState } from "react";
 import { AgentAvatar, MeAvatar, PersonAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
 import { T } from "../../components/T";
-import { useLang, useT } from "../../lib/i18n";
-import { PRIORITIES, ROLES, ROLE_ORDER } from "../../lib/roles";
+import { useBuild } from "../../lib/build";
+import { useT } from "../../lib/i18n";
+import { ROLES, ROLE_ORDER } from "../../lib/roles";
 import { useTeam, type TeamMember } from "../../lib/team";
-import type { Agent, Assignee, LogEntry, Project, Ticket } from "../../lib/types";
+import type { BuildAgent, BuildEvent, BuildTask } from "../../../../shared/build";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { Office } from "../office/Office";
 import { AgentName } from "./AgentName";
 import { StatusBadge } from "./BoardView";
 import { dragTicket, useDrop } from "./dnd";
-import { assignTicket, editAgent, moveTicket } from "./logic";
+import {
+  LOCK_REASON,
+  PHASE_LABEL,
+  agentClass,
+  byPriority,
+  endpoint,
+  isMessage,
+  msgKind,
+  openDecisionOf,
+  timeOf,
+  useLive,
+  type Live,
+  type MsgKind,
+} from "./live";
 import { PersonFace, useActivity, useMember } from "./People";
 import { useZoomPan } from "./zoom";
 import "./orchestrator.css";
@@ -65,8 +80,6 @@ function toPath(r: Seg[]): string {
   );
 }
 
-type MsgKind = "delegate" | "handoff" | "return" | "review" | "answer" | "question";
-
 const KIND_LABEL: Record<MsgKind, string> = {
   delegate: "zugewiesen",
   handoff: "an QA",
@@ -75,18 +88,6 @@ const KIND_LABEL: Record<MsgKind, string> = {
   answer: "Antwort",
   question: "Rückfrage",
 };
-
-function msgKind(p: Project, e: LogEntry): MsgKind {
-  const from = p.agents.find((a) => a.id === e.from);
-  const to = p.agents.find((a) => a.id === e.to);
-  if (e.kind === "antwort") return "answer";
-  if (e.to === HUMAN) return "review";
-  if (/zurückgegeben|sent back/.test(e.text)) return "return";
-  if (to?.role === "qa" && from && from.role !== "pm") return "handoff";
-  return "delegate";
-}
-
-const ticketKeyIn = (text: string) => /\b[A-ZÄÖÜ]{2,}-\d+\b/.exec(text)?.[0];
 
 /** Re-renders every `ms` and returns the current time. */
 export function useNow(ms = 1000) {
@@ -118,9 +119,9 @@ interface Layout {
   pmId?: string;
 }
 
-function layout(p: Project, members: number): Layout {
-  const pm = p.agents.find((a) => a.role === "pm");
-  const workers = p.agents
+function layout(team: BuildAgent[], members: number): Layout {
+  const pm = team.find((a) => a.role === "pm");
+  const workers = team
     .filter((a) => a !== pm)
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
   const rowW = workers.length * NODE_W + Math.max(0, workers.length - 1) * GAP;
@@ -240,31 +241,34 @@ function placeLabels(items: { key: string; text: string; cands: Pt[] }[], l: Lay
 /** Elements that take their own pointer input (pressing them must not pan the canvas). */
 const NO_PAN = ".orch-node, button, input, a, [draggable=true]";
 
-export function Orchestrator({ project, update, me }: TabProps) {
+export function Orchestrator(props: TabProps) {
   const t = useT();
-  const team = useTeam();
+  const people = useTeam();
   const now = useNow();
+  const live = useLive();
+  const { team, tasks, decisions, events } = live;
   const [mode, setMode] = useState<"diagram" | "office">(() => (localStorage.getItem("orch-mode") === "office" ? "office" : "diagram"));
   const switchMode = (m: "diagram" | "office") => {
     setMode(m);
     localStorage.setItem("orch-mode", m);
   };
 
-  const l = layout(project, team.length);
+  const l = layout(team, people.length);
   const zp = useZoomPan(l.width, l.height, { top: 20, bottom: 20, side: 20 }, NO_PAN);
-  const assign = (ticketId: string, to: Assignee) => update((p) => assignTicket(p, ticketId, to, me));
-  const toAgent = (id: string): Assignee => ({ kind: "agent", id });
 
-  // Messages in flight: recent log messages plus open questions (agent → Team) until answered.
+  // Messages in flight: recent agent messages plus open decisions (agent → Team) until answered.
   const flights = new Map<string, { from: string; to: string; kind: MsgKind; label: string }>();
-  for (const e of project.log) {
-    if (!e.from || !e.to || now - e.at > RECENT_MS) continue;
-    const kind = msgKind(project, e);
-    flights.set(`${e.from}>${e.to}`, { from: e.from, to: e.to, kind, label: `${ticketKeyIn(e.text) ?? ""} ${t(KIND_LABEL[kind])}`.trim() });
+  for (const e of events) {
+    if (!isMessage(e) || now - e.at > RECENT_MS) continue;
+    const from = endpoint(e.from);
+    const to = endpoint(e.to!);
+    const kind = msgKind(team, e);
+    const key = tasks.find((x) => x.id === e.ticketId)?.key ?? "";
+    flights.set(`${from}>${to}`, { from, to, kind, label: `${key} ${t(KIND_LABEL[kind])}`.trim() });
   }
-  for (const q of project.questions.filter((x) => !x.answer)) {
-    const key = project.tickets.find((x) => x.id === q.ticketId)?.key ?? "";
-    flights.set(`${q.agentId}>${HUMAN}`, { from: q.agentId, to: HUMAN, kind: "question", label: `${key} ${t("Rückfrage")}`.trim() });
+  for (const d of decisions.filter((x) => !x.answer)) {
+    const key = tasks.find((x) => x.id === d.ticketId)?.key ?? "";
+    flights.set(`${d.agentId}>${HUMAN}`, { from: d.agentId, to: HUMAN, kind: "question", label: `${key} ${t("Rückfrage")}`.trim() });
   }
   const routed = [...flights.entries()].flatMap(([key, f]) => {
     const r = route(l, f.from, f.to);
@@ -275,9 +279,10 @@ export function Orchestrator({ project, update, me }: TabProps) {
     l,
   );
 
-  const pmAgent = project.agents.find((a) => a.id === l.pmId);
-  const reviewCount = project.tickets.filter((x) => x.status === "review").length;
-  const openQuestions = project.questions.filter((q) => !q.answer).length;
+  const pmAgent = team.find((a) => a.id === l.pmId);
+  const reviewCount = tasks.filter((x) => x.status === "review").length;
+  const openQuestions = decisions.filter((d) => !d.answer).length;
+  const idle = live.connected && live.iteration === 0 && live.phase !== "planning" && events.length === 0;
   const { k, x, y } = zp.view;
 
   const modeSwitch = (
@@ -296,7 +301,7 @@ export function Orchestrator({ project, update, me }: TabProps) {
       <div className="orch">
         <div className="orch__canvas">
           {modeSwitch}
-          <Office project={project} update={update} me={me} />
+          <Office {...props} />
         </div>
       </div>
     );
@@ -306,6 +311,7 @@ export function Orchestrator({ project, update, me }: TabProps) {
       <div className="orch__canvas orch__canvas--diagram">
         <div className="orch__bar">
           {modeSwitch}
+          <PhaseStrip live={live} />
           <div className="orch__zoom" role="group" aria-label={t("Zoom")}>
             <button className="icon-btn" onClick={() => zp.zoomBy(1 / 1.2)} title={t("Verkleinern")} aria-label={t("Verkleinern")}>
               −
@@ -319,6 +325,7 @@ export function Orchestrator({ project, update, me }: TabProps) {
             </button>
           </div>
         </div>
+        {idle && <p className="orch__empty muted small">{t("Noch keine Aktivität. Sobald das Team startet, erscheinen hier Aufgaben und Nachrichten.")}</p>}
         <div className="orch__viewport" ref={zp.ref} {...zp.handlers}>
           <div
             className="orch__inner"
@@ -355,24 +362,9 @@ export function Orchestrator({ project, update, me }: TabProps) {
               );
             })}
 
-            <TeamNode
-              pos={l.pos.get(HUMAN)!}
-              project={project}
-              reviewCount={reviewCount}
-              openQuestions={openQuestions}
-              onDrop={(id, name) => assign(id, { kind: "human", id: name ?? me })}
-              me={me}
-            />
-            {project.agents.map((a) => (
-              <AgentNode
-                key={a.id}
-                agent={a}
-                lead={a === pmAgent}
-                project={project}
-                pos={l.pos.get(a.id)!}
-                update={update}
-                onDrop={(id) => assign(id, toAgent(a.id))}
-              />
+            <TeamNode pos={l.pos.get(HUMAN)!} reviewCount={reviewCount} openQuestions={openQuestions} />
+            {team.map((a) => (
+              <AgentNode key={a.id} agent={a} lead={a === pmAgent} live={live} pos={l.pos.get(a.id)!} />
             ))}
           </div>
         </div>
@@ -389,28 +381,42 @@ export function Orchestrator({ project, update, me }: TabProps) {
   );
 }
 
-function TeamNode(props: {
-  pos: Box;
-  project: Project;
-  me: string;
-  reviewCount: number;
-  openQuestions: number;
-  onDrop: (ticketId: string, name?: string) => void;
-}) {
+/** Current phase, iteration and what the team does at this moment, taken from the server state. */
+function PhaseStrip({ live }: { live: Live }) {
   const t = useT();
-  const team = useTeam();
-  const drop = useDrop((id) => props.onDrop(id));
-  const { pos } = props;
-  const online = team.filter((m) => m.online).length;
+  if (!live.connected) return <div className="orch__status muted small">{t("Verbindung zum Server wird aufgebaut …")}</div>;
+  const working = live.team.filter((a) => a.status === "working");
+  const waiting = live.team.filter((a) => a.status === "waiting");
+  let line: string;
+  if (live.phase === "planning") line = t("PM plant die Tickets …");
+  else if (working.length > 0) line = working.map((a) => `${a.name}: ${a.step ?? t("arbeitet")}`).join(" · ");
+  else if (waiting.length > 0) line = t("{names} wartet auf eine Antwort", { names: waiting.map((a) => a.name).join(", ") });
+  else if (live.phase === "setup") line = t("Plan steht. Rückfragen beantworten, Tickets prüfen, dann das Team starten.");
+  else if (live.phase === "review") line = t("Das Team ist fertig und wartet auf eure Prüfung.");
+  else if (live.phase === "approved") line = t("Alle haben bestätigt.");
+  else line = t("Das Team ist bereit.");
   return (
-    <div
-      className={`orch-node orch-node--team ${drop.over ? "is-over" : ""}`}
-      style={{ left: pos.x - pos.w / 2, top: pos.y - pos.h / 2, width: pos.w, height: pos.h }}
-      {...drop.props}
-    >
+    <div className="orch__status small">
+      <span className="badge">{live.phase ? t(PHASE_LABEL[live.phase]) : "–"}</span>
+      {live.iteration > 0 && <span className="badge">{t("Runde {n}", { n: live.iteration })}</span>}
+      <span className="orch__status-line">
+        {(working.length > 0 || live.phase === "planning") && <span className="pulse" />} {line}
+      </span>
+    </div>
+  );
+}
+
+/** The people of the project with presence and activity. Tickets go to agents only, so no drop target. */
+function TeamNode(props: { pos: Box; reviewCount: number; openQuestions: number }) {
+  const t = useT();
+  const people = useTeam();
+  const { pos } = props;
+  const online = people.filter((m) => m.online).length;
+  return (
+    <div className="orch-node orch-node--team" style={{ left: pos.x - pos.w / 2, top: pos.y - pos.h / 2, width: pos.w, height: pos.h }}>
       <div className="orch-team__head">
         <strong>Team</strong>
-        <span className="small muted orch-team__count">{t("{n} von {m} online", { n: online, m: team.length })}</span>
+        <span className="small muted orch-team__count">{t("{n} von {m} online", { n: online, m: people.length })}</span>
         <span className="orch-node__chips">
           {props.openQuestions > 0 && (
             <span className="badge badge--warn">
@@ -425,21 +431,21 @@ function TeamNode(props: {
         </span>
       </div>
       <ul className="orch-team__list">
-        {team.map((m) => (
-          <TeamRow key={m.id} member={m} project={props.project} onDrop={(id) => props.onDrop(id, m.name)} />
+        {people.map((m) => (
+          <TeamRow key={m.id} member={m} />
         ))}
       </ul>
     </div>
   );
 }
 
-function TeamRow({ member, project, onDrop }: { member: TeamMember; project: Project; onDrop: (ticketId: string) => void }) {
+function TeamRow({ member }: { member: TeamMember }) {
   const t = useT();
   const activity = useActivity();
-  const drop = useDrop(onDrop);
-  const ticket = project.tickets.find((x) => x.id === member.ticketId);
+  const { tasks } = useLive();
+  const ticket = tasks.find((x) => x.id === member.ticketId);
   return (
-    <li className={`orch-member ${member.online ? "" : "is-offline"} ${drop.over ? "is-over" : ""}`} {...drop.props} data-member={member.name}>
+    <li className={`orch-member ${member.online ? "" : "is-offline"}`} data-member={member.name}>
       <PersonFace member={member} size={28} />
       <span className="orch-member__text">
         <span className="orch-member__name">
@@ -457,33 +463,26 @@ function TeamRow({ member, project, onDrop }: { member: TeamMember; project: Pro
   );
 }
 
-function AgentNode(props: {
-  agent: Agent;
-  lead: boolean;
-  project: Project;
-  pos: Box;
-  update: TabProps["update"];
-  onDrop: (id: string) => void;
-}) {
-  const { agent, project, pos, update } = props;
+function AgentNode(props: { agent: BuildAgent; lead: boolean; live: Live; pos: Box }) {
+  const { agent, pos, live } = props;
   const t = useT();
-  const drop = useDrop(props.onDrop);
-  const ticket = project.tickets.find((x) => x.id === agent.ticketId);
-  const queue = project.tickets.filter(
-    (x) => x.id !== agent.ticketId && x.assignee?.kind === "agent" && x.assignee.id === agent.id && x.status !== "done" && x.status !== "review",
-  );
-  const asking = project.questions.some((q) => q.agentId === agent.id && !q.answer);
+  const { updateTicket } = useBuild();
+  const drop = useDrop((id) => void updateTicket(id, { agentId: agent.id }), !live.locked);
+  const ticket = live.tasks.find((x) => x.id === agent.ticketId);
+  const asking = openDecisionOf(agent.id, live.decisions);
+  const queue = live.tasks.filter((x) => x.id !== agent.ticketId && x.agentId === agent.id && x.status !== "done" && x.status !== "review");
+  const planning = live.phase === "planning" && agent.role === "pm";
 
   return (
     <div
-      className={`orch-node agent--${agent.status} ${props.lead ? "orch-node--lead" : ""} ${asking ? "orch-node--asking" : ""} ${drop.over ? "is-over" : ""}`}
+      className={`orch-node ${agentClass(agent)} ${props.lead ? "orch-node--lead" : ""} ${asking ? "orch-node--asking" : ""} ${drop.over ? "is-over" : ""}`}
       style={{ left: pos.x - pos.w / 2, top: pos.y - pos.h / 2, width: pos.w, height: pos.h }}
       data-agent={agent.id}
       {...drop.props}
     >
       <div className="orch-node__head">
         <AgentAvatar agent={agent} size={36} />
-        <AgentName agent={agent} onEdit={(name, avatar) => update((p) => editAgent(p, agent.id, name, avatar))} />
+        <AgentName agent={agent} />
         {asking && (
           <span className="orch-node__ask" title={t("Wartet auf Antwort")}>
             ?
@@ -495,17 +494,23 @@ function AgentNode(props: {
         {props.lead && <span className="orch__tag">Orchestrator</span>}
       </div>
       <div className="orch-node__task">
-        {ticket ? (
+        {asking ? (
+          <span>{t("Wartet: {text}", { text: asking.text })}</span>
+        ) : ticket ? (
           <>
             <span className="ticket__key">{ticket.key}</span> {agent.step ?? ticket.title}
           </>
+        ) : planning ? (
+          <span>{agent.step ?? t("PM plant die Tickets …")}</span>
+        ) : agent.step ? (
+          <span>{agent.step}</span>
         ) : (
-          <span className="muted">{t("Frei, Aufgabe hierher ziehen")}</span>
+          <span className="muted">{t(live.locked ? "Frei" : "Frei, Aufgabe hierher ziehen")}</span>
         )}
       </div>
       <div className="orch-node__queue">
         {queue.slice(0, 3).map((x) => (
-          <span key={x.id} className="queue-chip" title={`${x.key}: ${x.title}`} {...dragTicket(x.id)}>
+          <span key={x.id} className="queue-chip" title={`${x.key}: ${x.title}`} {...dragTicket(x.id, !live.locked)}>
             {x.key}
           </span>
         ))}
@@ -519,7 +524,7 @@ function AgentNode(props: {
 // ---------- Communication feed (right rail) ----------
 
 /** Messages between participants, newest first. */
-export const commMessages = (p: Project) => p.log.filter((e) => e.from && e.to).slice(-30).reverse();
+export const commMessages = (events: BuildEvent[]) => events.filter(isMessage).slice(-30).reverse();
 
 /** Small stacked avatars of the team, for messages addressed to "Team". */
 function TeamFace({ team }: { team: TeamMember[] }) {
@@ -532,35 +537,33 @@ function TeamFace({ team }: { team: TeamMember[] }) {
   );
 }
 
-export function Feed({ project }: { project: Project }) {
+export function Feed() {
   const t = useT();
   const now = useNow();
-  const team = useTeam();
+  const people = useTeam();
   const member = useMember();
-  const locale = useLang() === "en" ? "en-GB" : "de-AT";
-  const messages = commMessages(project);
+  const { team, tasks, events } = useLive();
+  const messages = commMessages(events);
 
-  /** Avatar and name of one end of a message. A human sender is the author of the log entry. */
-  const party = (id: string, e: LogEntry, side: "from" | "to") => {
-    if (id !== HUMAN) {
-      const a = project.agents.find((x) => x.id === id);
-      return { face: a ? <AgentAvatar agent={a} size={22} /> : null, name: a?.name ?? "Agent" };
-    }
-    if (side === "from") {
-      const m = member(e.who);
-      return { face: m ? <PersonFace member={m} size={22} /> : <MeAvatar name={e.who} size={22} />, name: e.who };
-    }
-    return { face: <TeamFace team={team} />, name: "Team" };
+  /** Avatar and name of one end of a message: an agent, the team, or a person by name. */
+  const party = (id: string) => {
+    const a = team.find((x) => x.id === id);
+    if (a) return { face: <AgentAvatar agent={a} size={22} />, name: a.name };
+    if (id === "team") return { face: <TeamFace team={people} />, name: "Team" };
+    const m = member(id);
+    if (m) return { face: <PersonFace member={m} size={22} />, name: m.name };
+    const name = id === "system" ? "System" : id;
+    return { face: <MeAvatar name={name} size={22} />, name };
   };
 
   if (!messages.length) return <p className="muted small">{t("Noch keine Nachrichten zwischen Agenten.")}</p>;
   return (
     <ul className="feed">
       {messages.map((e) => {
-        const kind = msgKind(project, e);
-        const body = e.text.replace(/^.*?→ [^:]+:\s*/, "");
-        const from = party(e.from!, e, "from");
-        const to = party(e.to!, e, "to");
+        const kind = msgKind(team, e);
+        const key = tasks.find((x) => x.id === e.ticketId)?.key;
+        const from = party(e.from);
+        const to = party(e.to!);
         return (
           <li key={e.id} className={`msg msg--${kind} ${now - e.at < RECENT_MS ? "msg--new" : ""}`}>
             <div className="msg__route">
@@ -571,8 +574,11 @@ export function Feed({ project }: { project: Project }) {
               <span className="msg__name">{to.name}</span>
             </div>
             <div className="msg__body">
-              <span className="msg__text">{body}</span>
-              <span className="msg__time">{new Date(e.at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</span>
+              <span className="msg__text">
+                {key && <span className="ticket__key">{key} </span>}
+                {e.text}
+              </span>
+              <span className="msg__time">{timeOf(e.at)}</span>
             </div>
           </li>
         );
@@ -583,35 +589,31 @@ export function Feed({ project }: { project: Project }) {
 
 // ---------- Left: task pool ----------
 
-const rank = (t: Ticket) => PRIORITIES.indexOf(t.priority);
-
-export function TaskPool({ project, update, me, onOpen }: TabProps & { onOpen: (t: Ticket) => void }) {
+export function TaskPool({ onOpen }: { onOpen: (t: BuildTask) => void }) {
+  const t = useT();
+  const { tasks, team, locked } = useLive();
+  const { updateTicket } = useBuild();
   // Dropping a ticket back into the pool unassigns it.
-  const tr = useT();
-  const member = useMember();
-  const drop = useDrop((id) => update((p) => moveTicket(assignTicket(p, id, undefined, me), id, "backlog")));
-  const backlog = project.tickets.filter((x) => x.status === "backlog").sort((a, b) => rank(a) - rank(b));
-  const free = backlog.filter((x) => !x.assignee);
-  const queued = backlog.filter((x) => x.assignee);
+  const drop = useDrop((id) => void updateTicket(id, { agentId: null, status: "backlog" }), !locked);
+  const backlog = tasks.filter((x) => x.status === "backlog").sort(byPriority);
+  const free = backlog.filter((x) => !x.agentId);
+  const queued = backlog.filter((x) => x.agentId);
 
-  const card = (t: Ticket) => {
-    const agent = t.assignee?.kind === "agent" ? project.agents.find((a) => a.id === t.assignee!.id) : undefined;
-    const human = t.assignee?.kind === "human" ? member(t.assignee.id) : undefined;
+  const card = (x: BuildTask) => {
+    const agent = team.find((a) => a.id === x.agentId);
     return (
-      <div key={t.id} className="pool-card" {...dragTicket(t.id)} onClick={() => onOpen(t)}>
+      <div key={x.id} className="pool-card" {...dragTicket(x.id, !locked)} onClick={() => onOpen(x)}>
         <div className="row">
-          <span className="ticket__key">{t.key}</span>
-          <span className="ticket__role" style={{ color: ROLES[t.role].color }}>
-            <T k={ROLES[t.role].label} />
+          <span className="ticket__key">{x.key}</span>
+          <span className="ticket__role" style={{ color: ROLES[x.role].color }}>
+            <T k={ROLES[x.role].label} />
           </span>
-          <span className={`badge badge--xs ${t.priority === "hoch" ? "badge--danger" : t.priority === "mittel" ? "badge--warn" : ""}`}>
-            <T k={t.priority} />
+          <span className={`badge badge--xs ${x.priority === "hoch" ? "badge--danger" : x.priority === "mittel" ? "badge--warn" : ""}`}>
+            <T k={x.priority} />
           </span>
           {agent && <AgentAvatar agent={agent} size={18} className="pool-card__who" />}
-          {human && <PersonAvatar name={human.name} seed={human.seed} size={18} />}
-          {t.assignee?.kind === "human" && !human && <MeAvatar name={t.assignee.id} size={18} />}
         </div>
-        <div className="pool-card__title">{t.title || tr("Ohne Titel")}</div>
+        <div className="pool-card__title">{x.title || t("Ohne Titel")}</div>
       </div>
     );
   };
@@ -622,12 +624,12 @@ export function TaskPool({ project, update, me, onOpen }: TabProps & { onOpen: (
         <T k="Aufgaben-Pool" />
       </h3>
       <p className="small muted pool__hint">
-        <Icon name="ads_click" size={13} /> {tr("Auf einen Agenten ziehen, um zuzuweisen. Zurückziehen hebt die Zuweisung auf.")}
+        <Icon name="ads_click" size={13} /> {t(locked ? LOCK_REASON : "Auf einen Agenten ziehen, um zuzuweisen. Zurückziehen hebt die Zuweisung auf.")}
       </p>
       <h4 className="pool__group">
         <T k="Nicht zugewiesen ({n})" vars={{ n: free.length }} />
       </h4>
-      {free.length === 0 && <p className="small muted">{tr("Alles verteilt.")}</p>}
+      {free.length === 0 && <p className="small muted">{t(tasks.length === 0 ? "Noch keine Tickets." : "Alles verteilt.")}</p>}
       {free.map(card)}
       <h4 className="pool__group">
         <T k="Zugewiesen, wartet ({n})" vars={{ n: queued.length }} />

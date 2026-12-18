@@ -549,3 +549,27 @@
 .orch__mode + .office {
   padding-top: 8px;
 }
+
+/* Phase and live status line in the diagram's control bar, between mode switch and zoom */
+.orch__status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.orch__status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orch__empty {
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  text-align: center;
+}

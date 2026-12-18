@@ -1,9 +1,9 @@
 .voice { position: relative; }
 .voice-trigger { white-space: nowrap; color: var(--accent); }
 .voice-trigger[aria-pressed=true] {
-  background: #fae9e9;
-  color: #962e2e;
-  border-color: #efcaca;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+  border-color: var(--danger-soft);
 }
 .voice-panel {
   position: absolute;
@@ -19,7 +19,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 15px;
-  box-shadow: 0 12px 40px rgb(18 26 56 / 14%);
+  box-shadow: var(--shadow-lg);
 }
 .voice-panel header, .voice-panel form {
   display: flex;
@@ -36,7 +36,7 @@
   border-radius: 50%;
   background: var(--muted);
 }
-.voice-light[data-active=true] { background: var(--ok); box-shadow: 0 0 0 4px #e4f6ed; }
+.voice-light[data-active=true] { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-ring); }
 .voice-panel .field, .voice-panel select { min-width: 0; width: 100%; }
 .voice-panel p {
   margin: 0;
@@ -46,8 +46,8 @@
   border-radius: 10px;
   overflow-wrap: anywhere;
 }
-.voice-panel .voice-result { background: #e4f6ed; color: #175c40; }
-.voice-panel [role=alert] { background: #fff6db; color: #774813; }
+.voice-panel .voice-result { background: var(--ok-soft); color: var(--ok-ink); }
+.voice-panel [role=alert] { background: var(--warn-soft); color: var(--warn-ink); }
 @media (max-width: 990px) {
   .board__toolbar { flex-wrap: wrap; gap: 6px; position: relative; }
   .board__hint { display: none; }

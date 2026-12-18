@@ -1,11 +1,13 @@
-// Moves the people in the office. Every participant (agents + the human Team desk) has a base place derived
-// from the project state (desk while working/waiting, a hangout spot while idle) and a queue of legs for
-// errands: carrying a ticket to another desk when a message appears in the log. A small ticker pops legs;
-// the view animates each leg with a linear CSS transition, so the tick rate only decides pose changes.
-import { useCallback, useEffect, useRef, useState } from "react";
+// Moves the people in the office. Every participant (agents + the humans at the Team desks) sits at their desk;
+// the server state decides what they show: typing with a step bubble while working, a question mark while
+// waiting for a decision. When a real message event arrives the sender carries the ticket over to the receiver;
+// when a person answers a decision they bring the answer to the agent. Nothing here is random or scripted.
+// A small ticker pops legs; the view animates each leg with a linear CSS transition, so the tick rate only
+// decides pose changes.
+import { useEffect, useRef, useState } from "react";
 import type { Facing, Pose } from "../../components/sprites/Character";
 import { translate } from "../../lib/i18n";
-import type { LogEntry, Project } from "../../lib/types";
+import { endpoint, isMessage, msgKind, type Live, type MsgKind } from "../board/live";
 import { HUMAN, route, type OfficeLayout, type Pt, type Spot } from "./layout";
 
 /** How long after a log message the sender still sets off with it */
@@ -14,27 +16,21 @@ const MS_PER_TILE = 340;
 const TICK_MS = 120;
 const HOLD_MS = 2_600;
 
-export type Tone = "work" | "ask" | "delegate" | "handoff" | "return" | "review" | "answer" | "question" | "human" | "approve" | "ping";
+export type Tone = "work" | "ask" | MsgKind;
 
 export interface Bubble {
   tone: Tone;
   key?: string;
-  /** German i18n key (shown with t(text, vars)); for "work" the agent's step as is */
+  /** German i18n key (shown with t(text)); for "work" the agent's step as is */
   text: string;
-  vars?: Record<string, string | number>;
 }
 
 /** A human in the office: me (actor HUMAN) or an online colleague (actor colleagueActor(id)). */
 export interface HumanActor {
   actor: string;
+  /** display name; events of people name them by it */
   name: string;
-  /** German i18n key of what the person is doing */
-  activity?: string;
-  vars?: Record<string, string | number>;
-  ticketId?: string;
 }
-
-export type Poke = (from: string, to: string, bubble: Bubble) => void;
 
 export interface ActorView {
   /** feet position in tiles */
@@ -62,52 +58,37 @@ interface Actor {
   until: number;
   legs: Leg[];
   paper?: string;
-  idleSpot?: number;
-  wanderAt: number;
 }
 
-const ticketKeyIn = (text: string) => /\b[A-ZÄÖÜ]{2,}-\d+\b/.exec(text)?.[0];
+const BUBBLE_TEXT: Record<MsgKind, string> = {
+  delegate: "zugewiesen",
+  handoff: "an QA",
+  return: "zurück an Dev",
+  review: "an Team",
+  answer: "Antwort",
+  question: "Rückfrage",
+};
 
 /** Bubble text for a message between two participants. */
-export function messageBubble(p: Project, e: LogEntry): Bubble {
-  const key = ticketKeyIn(e.text);
-  const from = p.agents.find((a) => a.id === e.from);
-  const to = p.agents.find((a) => a.id === e.to);
-  if (e.kind === "antwort") return { tone: "answer", key, text: "Antwort" };
-  if (e.to === HUMAN) return { tone: "review", key, text: "zur Freigabe" };
-  if (/zurückgegeben|sent back/.test(e.text)) return { tone: "return", key, text: "Test fehlgeschlagen" };
-  if (to?.role === "qa" && from && from.role !== "pm") return { tone: "handoff", key, text: "an QA" };
-  return { tone: "delegate", key, text: "zugewiesen" };
+function messageBubble(live: Live, e: Live["events"][number]): Bubble {
+  const kind = msgKind(live.team, e);
+  return { tone: kind, key: live.tasks.find((t) => t.id === e.ticketId)?.key, text: BUBBLE_TEXT[kind] };
 }
 
-/** Where a participant belongs right now, and what it shows there. */
-function base(p: Project, l: OfficeLayout, id: string, actor: Actor | undefined, now: number, taken: Set<number>, humans: HumanActor[]) {
+/** Where a participant belongs right now, and what it shows there: always the own desk. */
+function base(live: Live, l: OfficeLayout, id: string): { spot: Spot; bubble?: Bubble } {
   const seat = l.seats.get(id)!;
-  if (id === HUMAN) return { spot: seat, bubble: undefined, idleSpot: undefined };
-  const human = humans.find((h) => h.actor === id);
-  if (human) {
-    const bubble: Bubble | undefined = human.activity ? { tone: "human", text: human.activity, vars: human.vars } : undefined;
-    // looking over the shoulder of the agent that works on the person's ticket
-    const agent = human.ticketId ? p.agents.find((a) => a.ticketId === human.ticketId && a.status !== "idle") : undefined;
-    const visit = agent && l.visits.get(agent.id);
-    return { spot: visit ?? seat, bubble, idleSpot: undefined };
-  }
-  const a = p.agents.find((x) => x.id === id);
-  if (!a) return { spot: seat, bubble: undefined, idleSpot: undefined };
-  const asking = p.questions.some((q) => q.agentId === id && !q.answer);
-  if (asking || a.status === "waiting") return { spot: { ...seat, pose: "sit" as const }, bubble: { tone: "ask" as const, text: "?" }, idleSpot: undefined };
-  if (a.status === "blocked") return { spot: { ...seat, pose: "sit" as const }, bubble: { tone: "return" as const, text: "blockiert" }, idleSpot: undefined };
+  const a = live.team.find((x) => x.id === id);
+  // the humans of the team: at their Team desk
+  if (!a) return { spot: seat };
+  const asking = live.decisions.some((d) => d.agentId === id && !d.answer);
+  if (asking || a.status === "waiting") return { spot: { ...seat, pose: "sit" }, bubble: { tone: "ask", text: "?" } };
   if (a.status === "working") {
-    const key = p.tickets.find((t) => t.id === a.ticketId)?.key;
-    return { spot: seat, bubble: { tone: "work" as const, key, text: a.step ?? translate("arbeitet") }, idleSpot: undefined };
+    const key = live.tasks.find((t) => t.id === a.ticketId)?.key;
+    return { spot: seat, bubble: { tone: "work", key, text: a.step ?? translate("arbeitet") } };
   }
-  // idle: keep the hangout spot, now and then wander to another free one
-  let idx = actor?.idleSpot;
-  if (idx === undefined || (actor && now > actor.wanderAt && Math.random() < 0.5)) {
-    const free = l.idle.map((_, i) => i).filter((i) => !taken.has(i) && i !== idx);
-    idx = free.length ? free[Math.floor(Math.random() * Math.min(free.length, 6))]! : idx ?? 0;
-  }
-  return { spot: l.idle[idx] ?? seat, bubble: undefined, idleSpot: idx };
+  // idle or done: sits quietly at the desk
+  return { spot: { ...seat, pose: "sit" } };
 }
 
 const same = (a: Pt, b: Pt) => Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01;
@@ -128,47 +109,32 @@ function sameView(a: ActorView, b: ActorView) {
     a.paper === b.paper &&
     a.bubble?.text === b.bubble?.text &&
     a.bubble?.key === b.bubble?.key &&
-    a.bubble?.tone === b.bubble?.tone &&
-    JSON.stringify(a.bubble?.vars) === JSON.stringify(b.bubble?.vars)
+    a.bubble?.tone === b.bubble?.tone
   );
 }
 
-export function useOfficeActors(
-  project: Project,
-  layout: OfficeLayout,
-  reduced: boolean,
-  humans: HumanActor[],
-): { views: Map<string, ActorView>; poke: Poke } {
-  const projectRef = useRef(project);
+export function useOfficeActors(live: Live, layout: OfficeLayout, reduced: boolean, humans: HumanActor[]): Map<string, ActorView> {
+  const liveRef = useRef(live);
   const layoutRef = useRef(layout);
   const humansRef = useRef(humans);
-  projectRef.current = project;
+  liveRef.current = live;
   layoutRef.current = layout;
   humansRef.current = humans;
   const actors = useRef(new Map<string, Actor>());
   const seen = useRef(new Set<string>());
   const [views, setViews] = useState(() => new Map<string, ActorView>());
 
-  /** Walk `from` over to `to`'s desk and show a bubble there (feedback for actions in the office). */
-  const poke = useCallback<Poke>((from, to, bubble) => {
-    const a = actors.current.get(from);
-    const target = layoutRef.current.visits.get(to);
-    if (!a || !target || from === to) return;
-    a.legs.push({ t: "go", spot: target }, { t: "hold", ms: HOLD_MS, bubble });
-  }, []);
-
   useEffect(() => {
     const tick = () => {
-      const p = projectRef.current;
+      const p = liveRef.current;
       const l = layoutRef.current;
       const hs = humansRef.current;
       const now = Date.now();
       const map = actors.current;
       let changed = false;
-      const ids = [...hs.map((h) => h.actor), ...p.agents.map((a) => a.id)];
-      // log entries name humans by display name
+      const ids = [...hs.map((h) => h.actor), ...p.team.map((a) => a.id)];
+      // events of people name them by display name
       const byName = new Map(hs.map((h) => [h.name, h.actor]));
-      const actorOf = (id: string, who: string) => (id === HUMAN ? byName.get(who) : id);
 
       for (const id of [...map.keys()]) if (!ids.includes(id)) (map.delete(id), (changed = true));
 
@@ -178,14 +144,11 @@ export function useOfficeActors(
         const seat = l.seats.get(id);
         if (!seat) continue;
         if (!a) {
-          const taken = new Set([...map.values()].map((x) => x.idleSpot).filter((x): x is number => x !== undefined));
-          const b = base(p, l, id, undefined, now, taken, hs);
+          const b = base(p, l, id);
           map.set(id, {
             at: b.spot,
             until: 0,
             legs: [],
-            idleSpot: b.idleSpot,
-            wanderAt: now + 12_000 + Math.random() * 20_000,
             view: { x: b.spot.pt[0], y: b.spot.pt[1], pose: b.spot.pose, facing: b.spot.facing, dur: 0, bubble: b.bubble },
           });
           changed = true;
@@ -199,29 +162,22 @@ export function useOfficeActors(
         if (!a || !target || fromId === toId) return;
         a.legs.push({ t: "paper", key: bubble.key ?? "" }, { t: "go", spot: target }, { t: "hold", ms: HOLD_MS, bubble }, { t: "paper" });
       };
-      p.log.forEach((e, i) => {
-        if (seen.current.has(e.id)) return;
+      for (const e of p.events) {
+        if (seen.current.has(e.id)) continue;
+        const message = isMessage(e);
+        // a person's answer to a decision: they bring it to the agent that asked
+        const answer = e.kind === "decision" && !!e.to;
+        if (!message && !answer) continue;
         seen.current.add(e.id);
-        if (now - e.at > RECENT_MS) return;
-        if (e.from && e.to) {
-          errand(actorOf(e.from, e.who), actorOf(e.to, e.who), messageBubble(p, e));
-          return;
-        }
-        // approval or fix request: the person brings the verdict to the agent that handed the ticket in
-        if (e.kind !== "freigabe") return;
-        const key = ticketKeyIn(e.text);
-        const t = key ? p.tickets.find((x) => x.key === key) : undefined;
-        if (!t) return;
-        const handedIn = p.log.slice(0, i).reverse().find((x) => x.to === HUMAN && x.from && x.text.includes(t.key))?.from;
-        const agent = handedIn ?? (t.assignee?.kind === "agent" ? t.assignee.id : undefined);
-        const bubble: Bubble = t.status === "done" ? { tone: "approve", key, text: "freigegeben" } : { tone: "return", key, text: "Korrektur" };
-        errand(byName.get(e.who), agent, bubble);
-      });
-      for (const q of p.questions) {
-        if (q.answer || seen.current.has(q.id)) continue;
-        seen.current.add(q.id);
-        const key = p.tickets.find((t) => t.id === q.ticketId)?.key;
-        errand(q.agentId, HUMAN, { tone: "question", key, text: "Rückfrage" });
+        if (now - e.at > RECENT_MS) continue;
+        if (message) errand(endpoint(e.from), endpoint(e.to!), messageBubble(p, e));
+        else errand(byName.get(e.from), e.to, { tone: "answer", key: p.tasks.find((t) => t.id === e.ticketId)?.key, text: BUBBLE_TEXT.answer });
+      }
+      for (const d of p.decisions) {
+        if (d.answer || seen.current.has(d.id)) continue;
+        seen.current.add(d.id);
+        const key = p.tasks.find((t) => t.id === d.ticketId)?.key;
+        errand(d.agentId, HUMAN, { tone: "question", key, text: "Rückfrage" });
       }
 
       for (const [id, a] of map) {
@@ -231,14 +187,7 @@ export function useOfficeActors(
         for (let guard = 0; guard < 40; guard++) {
           const leg = a.legs.shift();
           if (!leg) {
-            const taken = new Set(
-              [...map.entries()].filter(([o, x]) => o !== id && x.idleSpot !== undefined).map(([, x]) => x.idleSpot!),
-            );
-            const b = base(p, l, id, a, now, taken, hs);
-            if (b.idleSpot !== a.idleSpot) {
-              a.idleSpot = b.idleSpot;
-              a.wanderAt = now + 14_000 + Math.random() * 22_000;
-            }
+            const b = base(p, l, id);
             if (!same(a.at.pt, b.spot.pt)) {
               a.legs.push({ t: "go", spot: b.spot });
               continue;
@@ -292,5 +241,5 @@ export function useOfficeActors(
     return () => clearInterval(t);
   }, [reduced]);
 
-  return { views, poke };
+  return views;
 }

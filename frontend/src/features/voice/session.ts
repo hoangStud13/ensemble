@@ -1,8 +1,10 @@
 import type { Room as LiveRoom } from "livekit-client";
+import { translate } from "../../lib/i18n";
 
 interface Options {
   code: string;
-  handle: (command: Record<string, unknown>) => object;
+  /** Board changes go to the server, so a command may resolve later; it rejects with the error for the agent. */
+  handle: (command: Record<string, unknown>) => object | Promise<object>;
   status: (message: string) => void;
   failed: (message: string, needsCode?: boolean) => void;
   blocked: (play: () => Promise<void>) => void;
@@ -17,16 +19,17 @@ export function startSession({ code, handle, status, failed, blocked }: Options)
   let reconnecting = false;
   let stopped = false;
   const audio = new Set<HTMLMediaElement>();
-  const replies = new Map<string, string>();
-  const timeout = window.setTimeout(() => fail("Der Sprachagent antwortet nicht. Läuft der Python-Dienst?"), 45000);
+  // Kept while pending, too: a retried request id must not run the same change twice.
+  const replies = new Map<string, Promise<string>>();
+  const timeout = window.setTimeout(() => fail(translate("Der Sprachagent antwortet nicht. Läuft der Python-Dienst?")), 45000);
 
   function showState() {
     if (stopped) return;
-    if (reconnecting) return status("Verbindung wird wiederhergestellt …");
-    if (!published) return status("Mikrofon wird aktiviert …");
-    if (!ready) return status("Mikrofon aktiv · PM-Agent verbindet sich …");
+    if (reconnecting) return status(translate("Verbindung wird wiederhergestellt …"));
+    if (!published) return status(translate("Mikrofon wird aktiviert …"));
+    if (!ready) return status(translate("Mikrofon aktiv · PM-Agent verbindet sich …"));
     clearTimeout(timeout);
-    status("Der PM-Agent hört zu · Englisch");
+    status(translate("Der PM-Agent hört zu · Englisch"));
   }
 
   function stop() {
@@ -51,14 +54,14 @@ export function startSession({ code, handle, status, failed, blocked }: Options)
 
   async function connect() {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      return fail("Für das Mikrofon bitte HTTPS oder localhost verwenden.");
+      return fail(translate("Für das Mikrofon bitte HTTPS oder localhost verwenden."));
     }
     const response = await fetch("/api/voice/session", {
       method: "POST", signal: request.signal,
       headers: { "X-Ensemble-Voice": "1", "X-Voice-Code": code },
     });
     const data = await response.json();
-    if (!response.ok) return fail(data.error || "Sprachsitzung nicht verfügbar.", response.status === 401);
+    if (!response.ok) return fail(data.error || translate("Sprachsitzung nicht verfügbar."), response.status === 401);
 
     const { Room, RoomEvent, Track } = await import("livekit-client");
     if (stopped) return;
@@ -82,10 +85,11 @@ export function startSession({ code, handle, status, failed, blocked }: Options)
         if ((!ready || !published || reconnecting) && input.action !== "context" && input.action !== "lookup") {
           return JSON.stringify({error:"Please wait for the session to start."});
         }
-        const result = JSON.stringify(handle(input));
+        const result = Promise.resolve(input).then(handle).then(r => JSON.stringify(r),
+          (e: unknown) => JSON.stringify({ error: e instanceof Error ? e.message : "Invalid command." }));
         replies.set(requestId, result);
         if (replies.size > 100) replies.delete(replies.keys().next().value!);
-        return result;
+        return await result;
       } catch (e) {
         return JSON.stringify({ error: e instanceof Error ? e.message : "Invalid command." });
       }
@@ -106,12 +110,12 @@ export function startSession({ code, handle, status, failed, blocked }: Options)
       }
     });
     active.on(RoomEvent.ParticipantDisconnected, p => {
-      if (p.identity === worker) fail("Der PM-Agent hat die Sitzung beendet.");
+      if (p.identity === worker) fail(translate("Der PM-Agent hat die Sitzung beendet."));
     });
-    active.on(RoomEvent.Disconnected, () => fail("Verbindung beendet. Bitte erneut starten."));
+    active.on(RoomEvent.Disconnected, () => fail(translate("Verbindung beendet. Bitte erneut starten.")));
     active.on(RoomEvent.Reconnecting, () => { reconnecting = true; showState(); });
     active.on(RoomEvent.Reconnected, () => { reconnecting = false; showState(); });
-    status("Verbindung mit LiveKit …");
+    status(translate("Verbindung mit LiveKit …"));
     await active.connect(data.url, data.token, { rtcConfig: { iceTransportPolicy: "relay" } });
     if (stopped) return void active.disconnect();
     showState();
@@ -120,15 +124,15 @@ export function startSession({ code, handle, status, failed, blocked }: Options)
       publication?.track?.stop();
       return void active.disconnect();
     }
-    if (!publication) return fail("Kein Mikrofon verfügbar.");
+    if (!publication) return fail(translate("Kein Mikrofon verfügbar."));
     published = true;
     showState();
   }
 
   void Promise.resolve().then(() => { if (!stopped) return connect(); }).catch((e) => {
-    if (e?.name === "NotAllowedError") fail("Mikrofonzugriff verweigert. Bitte im Browser erlauben.");
-    else if (e?.name === "NotFoundError") fail("Kein Mikrofon gefunden.");
-    else fail("Verbindung fehlgeschlagen. Prüfe Backend, LiveKit und Mikrofon.");
+    if (e?.name === "NotAllowedError") fail(translate("Mikrofonzugriff verweigert. Bitte im Browser erlauben."));
+    else if (e?.name === "NotFoundError") fail(translate("Kein Mikrofon gefunden."));
+    else fail(translate("Verbindung fehlgeschlagen. Prüfe Backend, LiveKit und Mikrofon."));
   });
   return stop;
 }

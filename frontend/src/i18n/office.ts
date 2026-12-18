@@ -20,6 +20,8 @@ const en: Record<string, string> = {
   Korrektur: "Fix requested",
   "Ping!": "Ping!",
   "@{name}": "@{name}",
+  "zurück an Dev": "back to dev",
+  "an Team": "to the team",
 
   // legend, zoom
   "arbeitet am Schreibtisch": "working at the desk",
@@ -34,6 +36,11 @@ const en: Record<string, string> = {
   Einpassen: "Fit",
   "Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt.":
     "Drag a ticket from the pool onto a desk to assign it. Click a person for actions. Ctrl/⌘ + wheel zooms, drag to pan.",
+  "arbeitet (Schritt in der Sprechblase)": "working (step in the speech bubble)",
+  "sitzt am Platz: bereit": "sitting at the desk: ready",
+  "Das Team arbeitet gerade, Tickets sind gesperrt. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt.":
+    "The team is working right now, tickets are locked. Click a person for actions. Ctrl/⌘ + wheel zooms, drag to pan.",
+  "Das Team arbeitet gerade. Tickets lassen sich erst danach ändern.": "The team is working right now. Tickets can be changed afterwards.",
 
   // card
   "{role}-Agent": "{role} agent",

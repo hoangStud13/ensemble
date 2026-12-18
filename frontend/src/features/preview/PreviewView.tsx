@@ -1,82 +1,101 @@
-import { useState, type ReactNode } from "react";
-import type { TabProps } from "../../pages/WorkspacePage";
-import { BackendCanvas } from "./BackendCanvas";
-import { FrontendCanvas } from "./FrontendCanvas";
-import { Glyph } from "./glyphs";
-import { type Comment, BACKEND_PANEL, BRANCH_STATUS, FRONTEND_PANEL, FRONTEND_SELECTION, NODE_SELECTION } from "./mock";
-import { AgentRows, followTarget, isHere, TeamRow, Avatar, PresenceMenu, type View } from "./PresenceMenu";
-import { PreviewNav } from "./PreviewNav";
-import { SidePanel, SideSection, type Reveal } from "./SidePanel";
-import "./workspace.css";
-
-import { useTeam, type TeamMember } from "../../lib/team";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { InviteDialog } from "../../components/InviteDialog";
 import { T } from "../../components/T";
 import { useT } from "../../lib/i18n";
-import { uid } from "../../lib/plan";
-import { inkOn } from "../../lib/color";
-import { usePresence } from "../presence/usePresence";
-import { useZoomPan, MAX_ZOOM, MIN_ZOOM } from "../board/zoom";
+import type { TabProps } from "../../pages/WorkspacePage";
+import { BackendCanvas } from "./BackendCanvas";
+import { useBuild } from "../../lib/build";
+import { Glyph } from "./glyphs";
+import type { FocusRequest, OutlineItem, Selection } from "./inspect";
+import { LiveCanvas } from "./LiveCanvas";
+import { LivePanel } from "./LivePanel";
+import { PresenceMenu, type View } from "./PresenceMenu";
+import { PreviewNav } from "./PreviewNav";
+import type { Reveal } from "./SidePanel";
+import "./workspace.css";
 
-type ToolId = "select" | "frame" | "text" | "node" | "connect" | "note" | "comment";
+const ZOOM_MIN = 10;
+const ZOOM_MAX = 200;
+const ZOOM_STEPS = [10, 25, 50, 75, 100, 125, 150, 200];
 
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
+/** Next preset above or below the current zoom. */
+const stepZoom = (z: number, dir: 1 | -1) =>
+  (dir > 0 ? ZOOM_STEPS.find((s) => s > z) : [...ZOOM_STEPS].reverse().find((s) => s < z)) ?? z;
+
+type ToolId = "select" | "use" | "comment";
+
+/** The backend view is a fixed illustration, so it has no tools beyond zoom. */
 const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
   frontend: [
-    { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
-    { id: "frame", label: "Rahmen", icon: <Glyph.Frame /> },
-    { id: "text", label: "Text", icon: <Glyph.Text /> },
-    { id: "note", label: "Haftnotiz", icon: <Glyph.Note /> },
-    { id: "comment", label: "Kommentar", icon: <Glyph.Comment /> },
+    { id: "select", label: "Element auswählen", icon: <Glyph.Pointer /> },
+    { id: "use", label: "Seite bedienen (Links und Formulare funktionieren)", icon: <Glyph.Frontend /> },
+    { id: "comment", label: "Anmerkung zum ausgewählten Element", icon: <Glyph.Comment /> },
   ],
-  backend: [
-    { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
-    { id: "node", label: "Node hinzufügen", icon: <Glyph.AddNode /> },
-    { id: "connect", label: "Verbindung ziehen", icon: <Glyph.Connect /> },
-    { id: "note", label: "Haftnotiz", icon: <Glyph.Note /> },
-    { id: "comment", label: "Kommentar", icon: <Glyph.Comment /> },
-  ],
+  backend: [],
 };
 
+/**
+ * Preview tab after the workspace design, in the light or dark theme. Frontend: the static page the agents
+ * built, live from the server, with notes, confirmation and questions. Backend: a fixed example
+ * architecture (mock.ts), labelled as such; nothing in it comes from the project.
+ */
 export function PreviewView({ project }: TabProps) {
   const [view, setView] = useState<View>("frontend");
   const [tool, setTool] = useState<ToolId>("select");
   const [navCollapsed, setNavCollapsed] = useState(false);
-  const t = useT();
-  const team = useTeam();
-  const presence = usePresence({view});
-  const zoom = useZoomPan(view === "frontend" ? 760 : 1056, view === "frontend" ? 650 : 605,
-    { top: 24, bottom: 24, side: 24 }, "button, input, a");
-  const [threads, setThreads] = useState<Record<View, Comment[]>>({
-    frontend: FRONTEND_PANEL.comments,
-    backend: BACKEND_PANEL.comments,
-  });
-  const comments = threads[view];
-  const threadCount = comments.length + presence.comments.filter(c => c.view === view).length;
-  function postComment(text: string) {
-    if (presence.status === "online") {
-      presence.sendComment(presence.myArea ?? (view === "frontend" ? "hero" : "rooms"), text);
-      return;
-    }
-    const local: Comment = { id: uid(), who: "me", time: "Nur in diesem Fenster", text };
-    setThreads(current => ({...current, [view]: [...current[view], local]}));
-  }
-  const percent = Math.round(zoom.view.k * 100);
+  const [zoom, setZoom] = useState(100);
+  const canvasRef = useRef<HTMLElement>(null);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const { status, state } = useBuild();
+  const t = useT();
 
-  function switchView(next: View) {
-    zoom.fit();
+  // The page in the frame: the one picked on the left, as long as the site still has it.
+  const files = state?.site?.files ?? [];
+  const [picked, setPicked] = useState("index.html");
+  const page = files.includes(picked) ? picked : (files.find((f) => f === "index.html") ?? files.find((f) => f.endsWith(".html")) ?? "index.html");
+
+  // Ctrl or Cmd plus mouse wheel (and trackpad pinch) zooms the canvas instead of the browser page.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // What the page in the frame reports about itself: its sections and the element a person picked.
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [focusReq, setFocusReq] = useState<FocusRequest | null>(null);
+  const [cleared, setCleared] = useState(0);
+  const version = state?.site?.version ?? 0;
+  useEffect(() => {
+    // A new page or a new build is a new document: the old pick points nowhere.
+    setSelection(null);
+  }, [page, version]);
+  useEffect(() => setOutline([]), [page]);
+
+  const onOutline = (reported: string, items: OutlineItem[]) => {
+    setOutline(items);
+    // Someone followed a link inside the page: the navigation on the left follows.
+    if (reported !== page && files.includes(reported)) setPicked(reported);
+  };
+  const clearSelection = () => {
+    setSelection(null);
+    setCleared((n) => n + 1);
+  };
+
+  const switchView = (next: View) => {
     setView(next);
     setTool("select");
-    setPlaying(false);
-    setReveal(null);
-  }
-
-  function follow(m: TeamMember) {
-    const target = followTarget(m);
-    if ("view" in target) switchView(target.view);
-    else location.hash = "/p/" + project.id + "/" + target.tab;
-  }
+  };
 
   const focus = (target: Reveal["target"]) => setReveal((r) => ({ target, n: (r?.n ?? 0) + 1 }));
 
@@ -85,25 +104,14 @@ export function PreviewView({ project }: TabProps) {
     if (id === "comment") focus("comment");
   };
 
-  const share = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      window.prompt(t("Link kopieren:"), window.location.href);
-    }
-  };
-
   return (
     <div className="ws">
       <header className="ws-bar">
         <div className="ws-bar__left">
-          <Glyph.Logo />
-          <span className="ws-bar__brand">Ensemble</span>
-          <span className="ws-bar__slash">/</span>
-          <span className="ws-bar__project">{project.name}</span>
-          <span className="ws-muted">· <T k={view === "frontend" ? "Website" : "Realtime-Backend"} /></span>
+          <span className="ws-bar__brand">{project.name}</span>
+          <span className="ws-muted">
+            · <T k={view === "frontend" ? "Website" : "Beispiel-Architektur"} />
+          </span>
         </div>
 
         <nav className="ws-switch" aria-label={t("Ansicht wechseln")}>
@@ -118,51 +126,34 @@ export function PreviewView({ project }: TabProps) {
         </nav>
 
         <div className="ws-bar__right">
-          <PresenceMenu view={view} agents={project.agents} onFollow={follow} />
-          {view === "frontend" ? (
-            <>
-              <button
-                type="button"
-                className={`ws-play ${playing ? "ws-play--on" : ""}`}
-                aria-label={t(playing ? "Vorschau beenden" : "Vorschau abspielen")}
-                aria-pressed={playing}
-                onClick={() => setPlaying((v) => !v)}
-              >
-                {playing ? <Glyph.Stop /> : <Glyph.Play />}
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="ws-branch">
-                <span className="ws-dot" />
-                <T k={BRANCH_STATUS} />
-              </span>
-            </>
+          <PresenceMenu status={status} state={state} />
+          {view === "frontend" && (
+            <button
+              type="button"
+              className={`ws-play ${playing ? "ws-play--on" : ""}`}
+              aria-label={t(playing ? "Vorschau beenden" : "Vorschau abspielen")}
+              aria-pressed={playing}
+              onClick={() => setPlaying((v) => !v)}
+            >
+              {playing ? <Glyph.Stop /> : <Glyph.Play />}
+            </button>
           )}
-          <button type="button" className="ws-share" onClick={share}>
-            <T k={copied ? "Link kopiert" : "Teilen"} />
+          <button type="button" className="ws-share" title={t("Einladungslink für neue Mitglieder")} onClick={() => setSharing(true)}>
+            <T k="Teilen" />
           </button>
         </div>
       </header>
 
       <div className="ws-body">
-        {view === "frontend" && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} />}
+        {view === "frontend" && !playing && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} files={files} page={page} onOpen={setPicked} outline={outline} selectedId={selection && selection.id >= 0 ? selection.id : null} onFocus={(id) => setFocusReq((r) => ({ id, n: (r?.n ?? 0) + 1 }))} />}
 
-        <main className={`ws-canvas ws-canvas--${view}`}>
-          <div className="ws-stage" ref={zoom.ref} {...zoom.handlers}>
-            <div ref={presence.canvasRef}>
-              <div className="ws-zoom" ref={presence.stageRef} style={{ transform: `translate(${zoom.view.x}px,${zoom.view.y}px) scale(${zoom.view.k})` }}>
-                {view === "frontend" ? <FrontendCanvas threadCount={threadCount} playing={playing} comment={() => focus("comment")} /> :
-                  <BackendCanvas threadCount={threadCount} comment={() => focus("comment")} />}
-                {!playing && presence.peers.filter(p => p.view === view && p.id !== presence.self?.id).map(p => (
-                  <div className="ws-cursor" aria-hidden="true" key={p.id} ref={el => presence.bindCursor(p.id, el)} style={{left: 0, top: 0, opacity: 0}}>
-                    <Glyph.Cursor color={p.color} />
-                    <span style={{background: p.color, color: inkOn(p.color)}}>{p.name}</span>
-                  </div>
-                ))}
-              </div>
+        <main className={`ws-canvas ws-canvas--${view}`} ref={canvasRef}>
+          <div className="ws-stage">
+            <div className="ws-zoom" style={{ zoom: zoom / 100 }}>
+              {view === "frontend" ? <LiveCanvas status={status} state={state} page={page} playing={playing} selectMode={tool !== "use" && !playing} focus={focusReq} cleared={cleared} onOutline={onOutline} onSelect={setSelection} /> : <BackendCanvas />}
             </div>
           </div>
+
           <div className="ws-dock" role="toolbar" aria-label={t("Werkzeuge")}>
             {TOOLS[view].map(({ id, label, icon }) => (
               <button
@@ -177,63 +168,24 @@ export function PreviewView({ project }: TabProps) {
                 {icon}
               </button>
             ))}
-            <span className="ws-dock__sep" />
+            {TOOLS[view].length > 0 && <span className="ws-dock__sep" />}
             <div className="ws-zoomer" role="group" aria-label="Zoom">
-              <button type="button" aria-label={t("Verkleinern")} title={t("Verkleinern")} disabled={zoom.view.k <= MIN_ZOOM} onClick={() => zoom.zoomBy(0.8)}>
+              <button type="button" aria-label={t("Verkleinern")} title={t("Verkleinern")} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => stepZoom(z, -1))}>
                 −
               </button>
-              <button type="button" className="ws-zoomer__value" aria-label={t("Zoom {n} Prozent, zurücksetzen", { n: percent })} title={t("Auf 100 % zurücksetzen")} onClick={() => zoom.zoomBy(1 / zoom.view.k)}>
-                {percent}%
+              <button type="button" className="ws-zoomer__value" aria-label={t("Zoom {n} Prozent, zurücksetzen", { n: zoom })} title={t("Auf 100 % zurücksetzen")} onClick={() => setZoom(100)}>
+                {zoom}%
               </button>
-              <button type="button" aria-label={t("Vergrößern")} title={t("Vergrößern")} disabled={zoom.view.k >= MAX_ZOOM} onClick={() => zoom.zoomBy(1.25)}>
+              <button type="button" aria-label={t("Vergrößern")} title={t("Vergrößern")} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => stepZoom(z, 1))}>
                 +
               </button>
-              <button type="button" aria-label={t("Einpassen")} title={t("Einpassen")} onClick={zoom.fit}><Glyph.Fit /></button>
             </div>
-            <span className="ws-dock__sep" />
-            <button type="button" className="ws-ai-btn" onClick={() => focus("ai")}>
-              <Glyph.Sparkle />
-              <T k={view === "frontend" ? "AI fragen" : "Flow mit AI erklären"} />
-            </button>
           </div>
         </main>
 
-        {view === "frontend" ? (
-          <SidePanel comments={comments} onComment={postComment} presence={presence} view={view} key="frontend" label="Auswahl, Kommentare und AI" data={FRONTEND_PANEL} reveal={reveal}>
-            <SideSection title={<span className="ws-label"><T k="Ausgewählt" /></span>}>
-              <p className="ws-side__title">{t(FRONTEND_SELECTION.title)}</p>
-              <div className="ws-chips">
-                {team.filter(m => m.online && isHere(m,view)).map(m => (
-                  <span key={m.id} className="ws-chip">
-                    <Avatar p={m} size={20} /> {m.name}
-                  </span>
-                ))}
-              </div>
-            </SideSection>
-          </SidePanel>
-        ) : (
-          <SidePanel comments={comments} onComment={postComment} presence={presence} view={view} key="backend" label="Node, Team, Kommentare und AI" data={BACKEND_PANEL} reveal={reveal}>
-            <SideSection title={<span className="ws-label"><T k="Ausgewählter Node" /></span>}>
-              <p className="ws-side__title ws-side__title--tight">{NODE_SELECTION.title}</p>
-              <p className="ws-side__file ws-mono">{NODE_SELECTION.file}</p>
-              <div className="ws-kv">
-                {NODE_SELECTION.details.map(([k, v]) => (
-                  <span key={k} className="ws-kv__row">
-                    <span className="ws-muted">{t(k)}</span>
-                    <span>{t(v)}</span>
-                  </span>
-                ))}
-              </div>
-            </SideSection>
-            <SideSection title={<T k="Wer arbeitet woran" />}>
-              <div className="ws-team">
-                {team.map(m => <TeamRow key={m.id} m={m} onFollow={follow} view={view} size={24} />)}
-                <AgentRows agents={project.agents} />
-              </div>
-            </SideSection>
-          </SidePanel>
-        )}
+        {view === "frontend" && !playing && <LivePanel reveal={reveal} selection={selection} onClearSelection={clearSelection} />}
       </div>
+      {sharing && <InviteDialog members={project.members} onClose={() => setSharing(false)} />}
     </div>
   );
 }

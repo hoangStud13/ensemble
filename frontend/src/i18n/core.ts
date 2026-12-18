@@ -63,6 +63,46 @@ const en: Record<string, string> = {
   "name@firma.at": "name@company.com",
   Passwort: "Password",
   "Demo: Jede E-Mail und jedes Passwort funktioniert.": "Demo: any email and password will work.",
+  "Das Passwort braucht mindestens {n} Zeichen.": "The password needs at least {n} characters.",
+  "Konto anlegen": "Create account",
+  "Du wurdest zu einem Projekt eingeladen. Melde dich an, um beizutreten.": "You were invited to a project. Sign in to join.",
+  "Lege dein Konto an und arbeite mit deinem Team und den Agenten.": "Create your account and work with your team and the agents.",
+  "Avatar wählen": "Choose avatar",
+  "Vorname Nachname": "First and last name",
+  "Passwort (mind. {n} Zeichen)": "Password (at least {n} characters)",
+  "Bitte warten …": "Please wait …",
+  "Schon ein Konto?": "Already have an account?",
+  "Neu bei Ensemble?": "New to Ensemble?",
+
+  // join page (invite link)
+  "Dieser Einladungslink ist ungültig oder abgelaufen.": "This invite link is invalid or has expired.",
+  "Gemeinsam mit Menschen und Agenten an einem Projekt arbeiten.": "Work on one project together with people and agents.",
+  "Tickets, Agentenschritte und Rückfragen live sehen": "See tickets, agent steps and questions live",
+  "Rückfragen beantworten, Ergebnisse freigeben": "Answer questions, approve results",
+  "Das Second Brain des Projekts nutzen": "Use the project's Second Brain",
+  Einladung: "Invitation",
+  "Einladung wird geladen …": "Loading invitation …",
+  "Zu meinen Projekten": "To my projects",
+  "Zur Anmeldung": "To sign in",
+  "{name} lädt dich zur Mitarbeit an diesem Projekt ein.": "{name} invites you to work on this project.",
+  "{n} Mitglied": "{n} member",
+  "{n} Mitglieder": "{n} members",
+  "Trete bei …": "Joining …",
+  Beitreten: "Join",
+  "Angemeldet als {name}.": "Signed in as {name}.",
+  "Anmelden und beitreten": "Sign in and join",
+  "Konto anlegen und beitreten": "Create account and join",
+
+  // invite dialog
+  "Teammitglieder einladen": "Invite team members",
+  "Wer diesen Link öffnet und sich anmeldet, wird Mitglied und arbeitet live mit.":
+    "Whoever opens this link and signs in becomes a member and works along live.",
+  "Link wird erstellt …": "Creating link …",
+  Kopiert: "Copied",
+  "Link kopieren": "Copy link",
+  "Mitglieder ({n})": "Members ({n})",
+  Inhaber: "Owner",
+  online: "online",
 
   // projects
   Projekte: "Projects",
@@ -74,6 +114,28 @@ const en: Record<string, string> = {
   "{n} offene Rückfrage": "{n} open question",
   "{n} offene Rückfragen": "{n} open questions",
   "Neues Projekt anlegen": "Create new project",
+  "PM plant": "PM planning",
+  Vorbereitung: "Setup",
+  "Agenten bauen": "Agents building",
+  Abnahme: "Acceptance",
+  Freigegeben: "Approved",
+  "Legt das Beispielprojekt mit Projektwissen auf dem Server an": "Creates the sample project with its project knowledge on the server",
+  "Lege an …": "Creating …",
+  "Demo-Projekt Bistro Wien anlegen": "Create Bistro Wien demo project",
+  "Erneut versuchen": "Try again",
+  "Projekte werden geladen …": "Loading projects …",
+  "Noch keine Projekte": "No projects yet",
+  "Lege ein neues Projekt an oder starte mit dem Demo-Projekt Bistro Wien. Wurdest du eingeladen? Öffne einfach den Einladungslink.":
+    "Create a new project or start with the Bistro Wien demo project. Were you invited? Just open the invite link.",
+  "Demo-Projekt anlegen": "Create demo project",
+  "{done} von {total} Tickets erledigt": "{done} of {total} tickets done",
+  "Tickets werden geplant": "Tickets are being planned",
+  "Noch keine Tickets": "No tickets yet",
+  "{n} Agent arbeitet": "{n} agent working",
+  "{n} Agenten arbeiten": "{n} agents working",
+  Mitglieder: "Members",
+  "{n} Person": "{n} person",
+  "{n} Personen": "{n} people",
 
   // workspace
   "Projekt nicht gefunden": "Project not found",
@@ -84,6 +146,17 @@ const en: Record<string, string> = {
   Kunde: "Customer",
   Protokoll: "Log",
   "{n} Entwürfe warten auf Freigabe": "{n} drafts awaiting approval",
+  "Verbindung zum Server unterbrochen. Es wird automatisch neu verbunden …": "Connection to the server lost. Reconnecting automatically …",
+  Einladen: "Invite",
+  "Kein Zugriff": "No access",
+  "Du bist kein Mitglied dieses Projekts. Bitte jemanden aus dem Team um einen Einladungslink.":
+    "You are not a member of this project. Ask someone on the team for an invite link.",
+  "Dieses Projekt gibt es nicht (mehr).": "This project does not exist (anymore).",
+  "Server nicht erreichbar": "Server unreachable",
+  "Es wird automatisch neu verbunden …": "Reconnecting automatically …",
+  "Projekt wird geladen …": "Loading project …",
+  "Mein Profil ({email}): Name und Avatar": "My profile ({email}): name and avatar",
+  "Mein Profil": "My profile",
 
   // avatar dialogs
   Name: "Name",
@@ -203,6 +276,24 @@ const en: Record<string, string> = {
   "Schritt {n} von {total}": "Step {n} of {total}",
   Weiter: "Next",
   "Projekt starten": "Start project",
+  "Auftrag beschreiben, Wissen sammeln, Agententeam wählen. Die Tickets plant danach der PM-Agent.":
+    "Describe the job, gather knowledge, pick an agent team. The PM agent then plans the tickets.",
+  "Auftrag an den PM-Agenten": "Brief for the PM agent",
+  "Was soll gebaut werden? Ziele, Nutzer, Seiten, wichtige Regeln … Der PM-Agent zerlegt diesen Auftrag in Tickets.":
+    "What should be built? Goals, users, pages, key rules … The PM agent breaks this brief down into tickets.",
+  "Alles, was hier landet, wird im Second Brain gespeichert und bei jedem Agenten-Prompt als Kontext mitgeschickt.":
+    "Everything added here is stored in the Second Brain and sent as context with every agent prompt.",
+  "Nicht übernommen (nur Textdateien bis 200 KB): {files}": "Not added (text files up to 200 KB only): {files}",
+  "Textdateien: {types}": "Text files: {types}",
+  "Gib jedem Agenten einen Namen und wähle sein Aussehen. Alle im Projekt sehen dasselbe Team.":
+    "Give each agent a name and choose its look. Everyone in the project sees the same team.",
+  "Was nach dem Anlegen passiert": "What happens after creating it",
+  "Der PM-Agent liest Auftrag und Second Brain und zerlegt das Projekt in Tickets. Du siehst die Planung live auf dem Board, kannst Rückfragen beantworten und lädst dein Team per Link ein.":
+    "The PM agent reads the brief and the Second Brain and breaks the project into tickets. You watch the planning live on the board, can answer questions and invite your team by link.",
+  "Projektname und Auftrag fehlen noch": "Project name and brief are still missing",
+  "Wird angelegt …": "Creating …",
+  "Projekt anlegen": "Create project",
+  "Projekt konnte nicht angelegt werden: {error}": "Project could not be created: {error}",
 
   // planned tickets (lib/plan.ts)
   "Anforderungen aus dem Second Brain zusammenfassen": "Summarize requirements from the Second Brain",

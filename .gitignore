@@ -5,6 +5,7 @@ dist/
 *.log
 .elasticbeanstalk/
 .claude
+backend/data/
 **/e2e/.results*/
 **/e2e/.shots/
 **/playwright-report/

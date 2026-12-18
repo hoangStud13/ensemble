@@ -51,7 +51,7 @@ export function CustomerProfile({ project, update }: Pick<TabProps, "project" | 
   const [saved, setSaved] = useState(false);
   const t = useT();
   const people = useTeam();
-  const demo = project.id === "bistro-wien" ? bistro : undefined;
+  const demo = project.demo ? bistro : undefined;
   const name = demo ? project.name : project.client || project.name;
   const contacts = [...(demo?.contacts ?? []), ...(project.customerContacts ?? [])];
   // Our side: the real team (you, colleagues, live peers); the demo manager adds phone and task.

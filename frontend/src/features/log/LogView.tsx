@@ -17,10 +17,12 @@ const KINDS: Record<Kind, { label: string; icon: IconName }> = {
   antwort: { label: "Antworten", icon: "comment_bank" },
   zuweisung: { label: "Zuweisungen", icon: "join" },
   agent: { label: "Agenten", icon: "automation" },
-  kunde: { label: "Kunde", icon: "attach_email" },
 };
 
 const KIND_ORDER = Object.keys(KINDS) as Kind[];
+
+/** Unknown kinds (e.g. from a newer server) fall back to the agent category instead of breaking the view. */
+const kindOf = (k: string): Kind => (Object.prototype.hasOwnProperty.call(KINDS, k) ? (k as Kind) : "agent");
 
 const stamp = (at: number) =>
   new Date(at).toLocaleString(getLang() === "en" ? "en-GB" : "de-AT", {
@@ -39,8 +41,10 @@ export function LogView({ project }: TabProps) {
   const team = useTeam();
   const kindLabel = (k: Kind) => t(KINDS[k].label);
 
+  // The log is written by the server only; this view just reads it.
+  const who = (id: string) => project.agents.find((a) => a.id === id)?.name ?? (id === "team" ? t("Team") : id);
   const entries = [...project.log].sort((a, b) => b.at - a.at);
-  const visible = entries.filter((e) => (filter === "all" || e.kind === filter) && (!person || e.who === person));
+  const visible = entries.filter((e) => (filter === "all" || kindOf(e.kind) === filter) && (!person || e.who === person));
 
   // People to filter by: the team plus every other human who appears in the log (not the agents).
   const agentNames = new Set(project.agents.map((a) => a.name));
@@ -49,7 +53,7 @@ export function LogView({ project }: TabProps) {
     if (!agentNames.has(e.who) && !people.some((p) => p.name === e.who))
       people.push({ name: e.who, seed: seedOf(e.who), online: false, color: "" });
   const seedOfWho = (who: string) => people.find((p) => p.name === who)?.seed;
-  const count = (k: Kind) => entries.filter((e) => e.kind === k).length;
+  const count = (k: Kind) => entries.filter((e) => kindOf(e.kind) === k).length;
 
   function exportMarkdown() {
     const lines = [
@@ -59,7 +63,7 @@ export function LogView({ project }: TabProps) {
       "",
       `| ${translate("Zeitpunkt")} | ${translate("Art")} | ${translate("Wer")} | ${translate("Was")} |`,
       "|---|---|---|---|",
-      ...entries.map((e) => `| ${stamp(e.at)} | ${kindLabel(e.kind)} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
+      ...entries.map((e) => `| ${stamp(e.at)} | ${kindLabel(kindOf(e.kind))} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
       "",
     ];
     const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/markdown" }));
@@ -139,9 +143,9 @@ export function LogView({ project }: TabProps) {
       ) : (
         <ol className="log__timeline">
           {visible.map((e) => (
-            <li key={e.id} className={`log__entry log__entry--${e.kind}`}>
+            <li key={e.id} className={`log__entry log__entry--${kindOf(e.kind)}`}>
               <span className="log__icon">
-                <Icon name={KINDS[e.kind].icon} size={16} />
+                <Icon name={KINDS[kindOf(e.kind)].icon} size={16} />
               </span>
               <div className="log__body">
                 <div className="log__line">
@@ -150,10 +154,17 @@ export function LogView({ project }: TabProps) {
                       <PersonAvatar name={e.who} seed={seedOfWho(e.who)} size={18} />
                     </span>
                   )}
-                  <strong>{e.who}</strong> {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : e.text}
+                  <strong>{e.who}</strong>
+                  {e.from && e.to && (
+                    <span className="small muted">
+                      {" "}
+                      {who(e.from)} → {who(e.to)}
+                    </span>
+                  )}{" "}
+                  {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : e.text}
                 </div>
                 <div className="small muted">
-                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time>, {kindLabel(e.kind)}
+                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time>, {kindLabel(kindOf(e.kind))}
                 </div>
               </div>
             </li>

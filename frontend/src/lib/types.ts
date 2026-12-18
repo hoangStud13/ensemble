@@ -1,4 +1,6 @@
-// Frontend data model. Everything here is mocked locally until the backend exists.
+// Frontend view model. A Project is a read-only projection of the server state (lib/build.tsx, toProject)
+// plus a few parts only this browser keeps (customer, customerContacts).
+import type { BrainEntry, BuildEvent, BuildMember } from "../../../shared/build";
 
 export type Role = "pm" | "frontend" | "backend" | "qa";
 
@@ -20,6 +22,11 @@ export interface Member {
   id: string;
   name: string;
   color: string;
+  /** seed of the chosen pixel avatar */
+  avatar?: number;
+  role?: BuildMember["role"];
+  /** connected to the project right now */
+  online?: boolean;
   /** job in the project, a German i18n key, e.g. "Product Owner" */
   title?: string;
   /** simulated colleague of the demo project (works on a timer, see lib/team.tsx) */
@@ -47,6 +54,8 @@ export interface Ticket {
   dependsOn: string[];
   /** QA test report, set when QA sends a ticket back */
   report?: string;
+  /** iteration the ticket belongs to (1 = first build) */
+  iteration?: number;
 }
 
 export interface Question {
@@ -89,6 +98,10 @@ export interface BrainDoc {
   ticketId?: string;
   /** confirmed decision from an answered question (F07 → F01) */
   decision?: boolean;
+  /** server kind: context (given by people), agent (written by an agent), decision */
+  kind?: BrainEntry["kind"];
+  /** where a context document came from (Slack, Upload, Text, …), as the server stores it */
+  source?: string;
 }
 
 export interface LogEntry {
@@ -96,10 +109,14 @@ export interface LogEntry {
   at: number;
   who: string;
   text: string;
-  kind: "freigabe" | "antwort" | "zuweisung" | "agent" | "kunde";
+  kind: "freigabe" | "antwort" | "zuweisung" | "agent";
   /** for messages between participants: agent id or "human" */
   from?: string;
   to?: string;
+  /** ticket the entry is about */
+  ticketId?: string;
+  /** kind of the server event this entry comes from */
+  event?: BuildEvent["kind"];
 }
 
 export interface CustomerMessage {
@@ -130,7 +147,6 @@ export interface Project {
   client: string;
   description: string;
   createdAt: number;
-  sources: Source[];
   brain: BrainDoc[];
   agents: Agent[];
   members: Member[];
@@ -139,11 +155,8 @@ export interface Project {
   log: LogEntry[];
   customer: CustomerMessage[];
   customerContacts?: CustomerContact[];
+  /** created from the Bistro Wien demo (customer fixture applies) */
+  demo?: boolean;
 }
 
-export interface User {
-  name: string;
-  email: string;
-  /** seed of the chosen pixel avatar (profile) */
-  avatar?: number;
-}
+export type { User } from "../../../shared/api";

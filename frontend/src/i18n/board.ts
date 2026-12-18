@@ -157,6 +157,34 @@ const en: Record<string, string> = {
   Vergrößern: "Zoom in",
   Einpassen: "Fit",
   "Ganzes Diagramm zeigen (Doppelklick)": "Show the whole diagram (double-click)",
+
+  // Live server state (board, orchestrator, ticket dialog, live.ts)
+  Umsetzung: "Implementation",
+  Prüfung: "Review",
+  "Das Team wird geladen …": "Loading the team …",
+  "PM plant die Tickets …": "PM is planning the tickets …",
+  "Keine Aufgabe": "No task",
+  "Wartet auf Antwort: {text}": "Waiting for an answer: {text}",
+  Leer: "Empty",
+  "Runde {n}": "Round {n}",
+  "QA-Bericht": "QA report",
+  "Noch keine Rückfragen. Die Agenten melden sich, wenn sie eine Entscheidung brauchen.":
+    "No questions yet. The agents will ask when they need a decision.",
+  fragt: "asks",
+  "Die erste Antwort gilt für alle und geht ins Second Brain.": "The first answer counts for everyone and goes into the Second Brain.",
+  "Noch keine Aktivität. Sobald das Team startet, erscheinen hier Aufgaben und Nachrichten.":
+    "No activity yet. Tasks and messages appear here as soon as the team starts.",
+  "Verbindung zum Server wird aufgebaut …": "Connecting to the server …",
+  "{names} wartet auf eine Antwort": "{names} waiting for an answer",
+  "Plan steht. Rückfragen beantworten, Tickets prüfen, dann das Team starten.":
+    "The plan is ready. Answer the questions, check the tickets, then start the team.",
+  "Das Team ist fertig und wartet auf eure Prüfung.": "The team is done and waiting for your review.",
+  "Alle haben bestätigt.": "Everyone has confirmed.",
+  "Das Team ist bereit.": "The team is ready.",
+  "Wartet: {text}": "Waiting: {text}",
+  Frei: "Free",
+  "Noch keine Tickets.": "No tickets yet.",
+  "Wartet auf": "Waiting for",
 };
 
 export default en;

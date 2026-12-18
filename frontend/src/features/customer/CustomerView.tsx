@@ -2,9 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { TabProps } from "../../pages/WorkspacePage";
 import type { Offer } from "../../demo/customer";
 import { T } from "../../components/T";
-import { translate, useT } from "../../lib/i18n";
+import { useT } from "../../lib/i18n";
 import { uid } from "../../lib/plan";
-import { logEntry } from "../../lib/store";
 import type { CustomerMessage } from "../../lib/types";
 import { CustomerProfile } from "./CustomerProfile";
 import { DecisionDetail, Dual, Face, OfferDetail, Sources, Tag } from "./Details";
@@ -116,14 +115,11 @@ function CustomerPage({project, update, me}: TabProps) {
   useEffect(() => {
     if (!unchecked) return;
     const timer = window.setTimeout(() => update((p) => {
-      const pm = p.agents.find((a) => a.role === "pm");
       const offer = p.brain.find((d) => /^Angebot\b/i.test(d.title))?.title;
       const fresh = p.customer.filter((m) => !m.draft && !m.sentAt);
       return {
         ...p,
         customer: p.customer.map((m) => fresh.includes(m) ? {...m, ...pmDraft(m, offer)} : m),
-        log: [...p.log, ...fresh.map((m) => logEntry(pm?.name ?? translate("PM-Agent"),
-          translate("hat Antwortentwurf an {name} vorbereitet", {name: m.from}), "agent"))],
       };
     }), 1500);
     return () => window.clearTimeout(timer);
@@ -133,7 +129,6 @@ function CustomerPage({project, update, me}: TabProps) {
     update((p) => ({
       ...p,
       customer: [...p.customer, message],
-      log: [...p.log, logEntry(me, translate("hat eine Nachricht von {name} erfasst", {name: message.from}), "kunde")],
     }));
     setAdding(false);
   }
@@ -160,6 +155,7 @@ function CustomerPage({project, update, me}: TabProps) {
 
   return (
     <div className="customer">
+      <p className="localnote">{t("Kundennachrichten und Antwortentwürfe liegen vorerst nur auf diesem Gerät. Geprüfte Entwürfe stehen für alle im Protokoll.")}</p>
       <div className="split">
         <CustomerProfile project={project} update={update} />
         <div className="customer-panels" ref={panel} tabIndex={-1}>

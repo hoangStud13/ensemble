@@ -1,25 +1,27 @@
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
 import { T } from "../../components/T";
+import { useBuild } from "../../lib/build";
 import { useLang, useT } from "../../lib/i18n";
-import type { TabProps } from "../../pages/WorkspacePage";
+import type { Project } from "../../lib/types";
 import { customerData, euro, total } from "../customer/model";
-import { answerQuestion } from "../board/logic";
 import { Markdown, type LinkHandler } from "./markdown";
-import { NOTE_TYPES, resolve, sourceName, type ParsedDoc } from "./ontology";
+import { NOTE_TYPES, resolve, type ParsedDoc } from "./ontology";
 import { PageIcon, SourceMark } from "./PageIcon";
-import { Both } from "./Both";
 
-interface Props extends TabProps {
+interface Props {
+  project: Project;
   docs: ParsedDoc[];
   onOpen: (id: string) => void;
   onLink: LinkHandler;
 }
 
 /** Read the same pages and evidence as the graph. Inferred rules never count as decisions. */
-export function Overview({ project, update, me, docs, onOpen, onLink }: Props) {
+export function Overview({ project, docs, onOpen, onLink }: Props) {
   const t = useT();
   const lang = useLang();
+  // First valid answer wins on the server; a refused answer (409) shows up in actionError.
+  const { answerDecision, busy, actionError } = useBuild();
   const confirmed = docs.filter(d => d.doc.decision).reverse();
   const rules = docs.filter(d => d.type === "regel" && !d.generated);
   const requirements = docs.filter(d => d.type === "anforderung" && !d.generated);
@@ -31,11 +33,11 @@ export function Overview({ project, update, me, docs, onOpen, onLink }: Props) {
   const pending = questions.length + messages.length + inferred.length;
 
   function evidence(page: ParsedDoc) {
-    const source = project.sources.find(s => s.id === page.doc.sourceId);
+    const source = page.doc.source;
     return (
       <button key={page.doc.id} className="brief__source" onClick={() => onOpen(page.doc.id)}>
         {source ? <SourceMark source={source} /> : <PageIcon page={page} size={16} />}
-        {source && <><Both de={sourceName(source, "de")} en={sourceName(source, "en")} /> · </>}
+        {source && <>{source} · </>}
         {page.doc.title}
       </button>
     );
@@ -47,7 +49,8 @@ export function Overview({ project, update, me, docs, onOpen, onLink }: Props) {
       .map(r => resolve(docs, r)).filter((p): p is ParsedDoc => !!p);
     const applies = relations.find(r => r.rel === "gilt_für");
     const deadline = page.props.find(([key]) => key === "frist")?.[1];
-    const answer = doc.decision && project.questions.find(q => q.answer && q.ticketId === doc.ticketId && doc.title.endsWith(q.text));
+    // The server titles a decision document "Beschluss: <question>" (cut at 120 characters).
+    const answer = doc.decision && project.questions.find(q => q.answer && doc.title === `Beschluss: ${q.text}`.slice(0, 120));
     return (
       <article className="brief__entry" key={doc.id}>
         <h3>{doc.decision ? t("Bestätigte Entscheidung") : doc.title}</h3>
@@ -80,6 +83,7 @@ export function Overview({ project, update, me, docs, onOpen, onLink }: Props) {
       </section>
       <section>
         <h2><Icon name="add_alert" size={21} />{t("Was noch offen ist")} <span>{pending}</span></h2>
+        {actionError && <p className="form-error" role="alert">{actionError}</p>}
         {!pending && <p className="muted">{t("Keine offenen Fragen oder Prüfungen.")}</p>}
         {questions.map(q => {
           const agent = project.agents.find(a => a.id === q.agentId);
@@ -93,8 +97,8 @@ export function Overview({ project, update, me, docs, onOpen, onLink }: Props) {
             <h3>{q.text}</h3>
             <details>
               <summary><T k="Antwort auswählen" /></summary>
-              {q.options.map(option => <button key={option} className="btn btn--sm"
-                onClick={() => update(p => answerQuestion(p, q.id, option, me))}>{option}</button>)}
+              {q.options.map(option => <button key={option} className="btn btn--sm" disabled={busy}
+                onClick={() => void answerDecision(q.id, option)}>{option}</button>)}
             </details>
           </article>;
         })}

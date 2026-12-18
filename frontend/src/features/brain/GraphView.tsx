@@ -82,8 +82,7 @@ export default function GraphView({ docs, alt, selectedId, onOpen, onCreate }: P
   const width = Math.max(720, diagram.width);
   const height = Math.max(440, diagram.height);
   const viewport = [(diagram.width - width) / 2, (diagram.height - height) / 2, width, height].join(" ");
-  const sources = new Map(docs.flatMap(d => d.source ? [[d.source.id, d.source] as const] : []));
-  const types = [...new Set(docs.filter(d => !d.source || mentions).map(d => d.type))];
+  const types = [...new Set(docs.map(d => d.type))];
   const related = new Set([hover]);
   for (const e of diagram.edges) {
     if (hover === e.source || hover === e.target) {
@@ -222,7 +221,7 @@ export default function GraphView({ docs, alt, selectedId, onOpen, onCreate }: P
             </g>
           ))}
           {diagram.nodes.map(n => {
-            const source = sources.get(n.page?.doc.sourceId ?? "");
+            const source = n.page?.doc.source;
             return (
               <foreignObject key={n.id} x={n.x! - n.width / 2} y={n.y! - n.height / 2} width={n.width} height={n.height}
                 opacity={!hover || related.has(n.id) ? 1 : 0.4}>

@@ -52,14 +52,18 @@ Die Grenzwerte 6/7 und 12/13 brauchen eigene Tests.
 - Arbeiten mehrere Agenten parallel: nur die Dateien deiner Aufgabe anfassen. Bei Konflikten anhalten und nachfragen.
 
 ## Befehle
-> Noch offen, das Team trägt sie ein, sobald der Stack steht.
 
 ```bash
-# install:  TODO
-# dev:      TODO
-# test:     TODO
-# lint:     TODO
+# install (beide Pakete):  npm run install:all
+# dev:       cd backend && npm run dev      # Server auf :8787
+#            cd frontend && npm run dev     # http://localhost:5173, Proxy für /api, /sites
+# test:      cd backend && npm test         # = npx tsx --test tests/*.test.ts
+#            cd frontend && node --test tests/brain.test.mjs
+# typecheck: npm run typecheck              # backend und frontend
+# build:     cd frontend && npm run build
+# bundle:    npm run bundle:eb              # Elastic-Beanstalk-Bundle in dist/
 ```
 
 ## Offene Punkte
-- Tech-Stack und Echtzeit-Sync sind noch nicht festgelegt. Nichts davon eigenmächtig entscheiden, sondern vorschlagen und fragen.
+- Stack ist festgelegt: React + Vite im Frontend, Node-Server (plain `node:http`) mit SSE, Speicher auf Platte oder in S3, Grok API (xAI) für die Agenten.
+- Der Live-Zustand liegt im Arbeitsspeicher einer einzelnen Instanz; Skalierung auf mehrere Instanzen ist offen.

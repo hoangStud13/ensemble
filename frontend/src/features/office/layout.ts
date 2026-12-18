@@ -1,8 +1,8 @@
-// Office floor plan in tile coordinates (1 tile = TILE * scale px). Pure: same agents â†’ same plan.
-// Actors stand on "spots" (feet position). Walking uses Manhattan routes: spot â†’ its aisle row â†’ its lane
-// column â†’ the main corridor â†’ the target lane â†’ target aisle â†’ target spot, so nobody walks through desks.
+// Office floor plan in tile coordinates (1 tile = TILE * scale px). Pure: same agents → same plan.
+// Actors stand on "spots" (feet position). Walking uses Manhattan routes: spot → its aisle row → its lane
+// column → the main corridor → the target lane → target aisle → target spot, so nobody walks through desks.
 import type { FurnitureKind } from "./furniture";
-import type { Agent, Role } from "../../lib/types";
+import type { BuildAgent, BuildRole as Role } from "../../../../shared/build";
 
 export const HUMAN = "human";
 /** Actor id of a team colleague (not me) in the office. */
@@ -88,7 +88,7 @@ function workstation(pieces: Piece[], owner: string, x: number, y: number, aisle
 /**
  * `humans`: actor ids of the people at the Team desks (HUMAN = me first, then colleagues), one desk each.
  */
-export function officeLayout(agents: Agent[], roleColor: Record<Role, string>, humans: string[] = [HUMAN]): OfficeLayout {
+export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColor: Record<Role, string>, humans: string[] = [HUMAN]): OfficeLayout {
   const pieces: Piece[] = [];
   const zones: Zone[] = [];
   const seats = new Map<string, Spot>();

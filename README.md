@@ -17,11 +17,13 @@ Ensemble puts the customer’s messages, the original quote and the team’s dec
 
 [![Bistro Wien in the pixel office. Bruno is waiting for a decision on ticket BIS-4.](docs/screenshots/office.png)](docs/screenshots/office.png)
 
+> The two tours below were written for the earlier browser-only build. Accounts, projects, tickets and decisions now live on the server and the agents plan the tickets themselves, so some steps differ: see [What works in the hackathon build](#what-works-in-the-hackathon-build).
+
 [Run locally](#run-locally) · [Start your own project](#start-your-own-project) · [Take the tour](#a-two-minute-tour-of-bistro-wien) · [Try voice commands](#try-voice-commands) · [See all screenshots](docs/screenshots/)
 
 ## A two-minute tour of Bistro Wien
 
-Select **EN** on the sign-in screen. Use `alex.morgan@example.com` and any dummy password, then open **Bistro Wien**. The project is an online reservation system for a restaurant in Vienna. The sample tickets and customer messages are in German.
+Select **EN** on the sign-in screen. Register an account, create the **Bistro Wien** demo project from the project list and open it. The project is an online reservation system for a restaurant in Vienna. The sample tickets and customer messages are in German.
 
 ### 1. Find the decision that’s blocking the team
 
@@ -71,7 +73,7 @@ Follow one requirement from the brief to the board. Lotus Yoga Studio has 15 pla
 
 ### 1. Create the project and save the rule
 
-Select **EN** and sign in with `alex.morgan@example.com` and any dummy password. If you already have a project open, click the Ensemble logo to return to the project list. Choose **Create new project**.
+Select **EN** and sign in. If you already have a project open, click the Ensemble logo to return to the project list. Choose **Create new project**.
 
 In **Project & knowledge**, only the project name is required. To reproduce the example, enter the following details.
 
@@ -122,18 +124,21 @@ With [Mazed Percept and LiveKit configured](docs/F08-mazed-percept.md), click **
 
 Once the card appears, change the assignment with a follow-up command.
 
-> Change the priority of that same ticket to low and assign it to me.
+> Change the priority of that same ticket to low and move it to QA.
 
-The same card changes hands. Voice commands can change the local board. They cannot approve work, merge code, delete tickets or send customer messages.
+The same card changes. Voice commands create and change tickets on the board. They cannot approve work, merge code, delete tickets or send customer messages.
 
 ## What works in the hackathon build
 
 | Area | Current behavior |
 | --- | --- |
-| Shared live | People in the same project see presence, active tabs, preview cursors and comments over WebSocket. |
-| Saved in this browser | Tickets, answers, project knowledge, approvals and the activity log stay in local storage. |
-| Simulated | Developer activity, QA handoffs, MCP imports, preview content, sample conversations and PM reply drafts use demo data or local logic. |
-| Optional voice agent | Mazed Percept and LiveKit process speech and selected board context. The agent can edit tickets on the local board. |
+| Accounts and invites | People register with email and password. Any member can share an invite link; whoever accepts it joins the project. |
+| Stored on the server | Projects, tickets, answers to questions, project knowledge, approvals and the activity log. Every member sees changes live over an event stream (SSE). |
+| Agents | The PM agent turns the brief into tickets; Frontend, Backend and QA agents work on them and build a static site that the preview shows. They use the Grok API, with Claude as fallback; without a key a scripted demo run plays. |
+| Review rounds | When the team is done, everyone leaves notes on the preview and confirms. With notes the PM plans the next round; without, the version is approved. |
+| Simulated or local | MCP imports use sample data. Customer messages and PM reply drafts stay in the browser; only the approval is logged on the server. |
+| Not available | Assigning tickets to people, renaming agents, deleting projects, live cursors. |
+| Optional voice agent | Mazed Percept and LiveKit process speech and selected board context. The agent creates and edits tickets through the server. |
 
 **Our next milestone** is a two-laptop handoff where one teammate starts a change and another answers the question and approves the result. Both should see the same decision history.
 
@@ -152,20 +157,29 @@ Start the two services in separate terminals.
 | Backend | `npm run dev:backend` | [Health check](http://localhost:8787/health) |
 | Frontend | `npm run dev:frontend` | [Open Ensemble](http://localhost:5173) |
 
-To try live collaboration, open a second browser profile, sign in with a different demo email and open **Bistro Wien → Preview** in both windows. Move the cursor or post a comment. The basic demo works without voice credentials.
+Without `XAI_API_KEY` or `ANTHROPIC_API_KEY` the agents play a built-in demo run without a real model. Project data is then stored in `backend/data/`.
+
+To try live collaboration, open a second browser profile, register a second account and open the invite link from **Invite** in the first window. Both windows then show the same board, questions and preview. The basic demo works without voice credentials.
 
 <details>
 <summary>Configuration, checks and deployment</summary>
 
 | Variable | Service | Default |
 | --- | --- | --- |
-| `PORT` | Backend | `8787` |
-| `MAX_USERS_PER_ROOM` | Backend | `5` |
-| `STATIC_DIR` | Backend | `public` |
-| `VITE_WS_URL` | Frontend | `/ws` on the current host |
+| `PORT` | Backend | `8787` (Elastic Beanstalk sets `8080`) |
+| `STATIC_DIR` | Backend | `public` (built frontend) |
+| `DATA_DIR` | Backend | `data` (only without S3) |
+| `AGENTS_DIR` | Backend | `agents` (role definitions) |
+| `S3_BUCKET`, `S3_PREFIX`, `AWS_REGION` | Backend | empty = folder instead of S3; region `eu-north-1` |
+| `XAI_API_KEY`, `XAI_MODEL` | Backend | Grok API (xAI) |
+| `ANTHROPIC_API_KEY` | Backend | Claude: steps in when Grok fails; the only provider without `XAI_API_KEY` |
+| `AI_PROVIDER` | Backend | forces one provider without fallback: `grok`, `claude` or `none` |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `MAZED_API_KEY` | `.env.local` in the root | voice control only |
 
-Run `npm run typecheck` to check both services. With the development servers running and Playwright Chromium installed, run `npm run e2e --prefix frontend` for the browser tests.
+Templates: `backend/.env.example`, `.env.example`. Keys only through environment variables, never in the repository. The rules the server enforces (first valid answer wins, everyone confirms, tamper-proof approvals) are described in `shared/api.ts`, the limits in `backend/src/config/limits.ts`.
 
-The [AWS build](buildspec.yml) packages the frontend and Node.js server together for Elastic Beanstalk. Run `npm run bundle:eb` to create `dist/ensemble-eb.zip` locally. Keep a single server instance because WebSocket rooms live in memory. See the [deployment guide](deploy/elasticbeanstalk/SETUP.md) for the pipeline and HTTPS setup.
+Run `npm run typecheck` to check both services, `npm test` in `backend/` and in `frontend/` for the unit tests. The Playwright specs in `frontend/e2e/` were written for the earlier local mock and still need to be adapted to the server.
+
+The [AWS build](buildspec.yml) packages the frontend and Node.js server together for Elastic Beanstalk. Run `npm run bundle:eb` to create `dist/ensemble-eb.zip` locally. Keep a single server instance because the live state is held in memory, and set `S3_BUCKET`: without it the project data is lost on every deploy. See the [deployment guide](deploy/elasticbeanstalk/SETUP.md) for the pipeline, S3 persistence and HTTPS setup.
 
 </details>

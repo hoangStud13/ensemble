@@ -324,10 +324,8 @@
 .office__bubble--work b { color: #4b3a9c; }
 .office__bubble--delegate { background: #efebfb; }
 .office__bubble--delegate::after { background: #efebfb; }
-.office__bubble--handoff,
-.office__bubble--approve { background: #dcf5e4; }
-.office__bubble--handoff::after,
-.office__bubble--approve::after { background: #dcf5e4; }
+.office__bubble--handoff { background: #dcf5e4; }
+.office__bubble--handoff::after { background: #dcf5e4; }
 .office__bubble--return { background: #ffe1e2; }
 .office__bubble--return::after { background: #ffe1e2; }
 .office__bubble--review { background: #e1efff; }
@@ -336,10 +334,6 @@
 .office__bubble--answer { background: #fff1c7; }
 .office__bubble--question::after,
 .office__bubble--answer::after { background: #fff1c7; }
-.office__bubble--human { background: #fdeef6; border-radius: 8px; }
-.office__bubble--human::after { background: #fdeef6; }
-.office__bubble--ping { background: #f5a524; }
-.office__bubble--ping::after { background: #f5a524; }
 
 .office__bubble--ask {
   width: 26px;
@@ -516,15 +510,8 @@
   font-size: 12px;
 }
 
-.office__card-ticket,
-.office__card-activity {
+.office__card-ticket {
   margin: 0;
-}
-
-.office__card-activity {
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: var(--surface-2);
 }
 
 .office__pill {
@@ -543,7 +530,6 @@
 .office__pill--working,
 .office__pill--online { background: var(--ok-soft); color: var(--ok-ink); }
 .office__pill--waiting { background: var(--warn-soft); color: var(--warn-ink); }
-.office__pill--blocked { background: var(--danger-soft); color: var(--danger-ink); }
 .office__pill--idle { background: var(--surface-2); color: var(--muted); }
 
 .office__sec {
@@ -641,10 +627,16 @@
   cursor: pointer;
 }
 
-.office__opt:hover,
-.office__pick:hover {
+.office__opt:hover:not(:disabled),
+.office__pick:hover:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.office__opt:disabled,
+.office__pick:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .office__pick-name {

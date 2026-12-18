@@ -1,24 +1,25 @@
-// Office view of the orchestrator: a top-down 2D pixel office where the agents work at their desks,
-// carry tickets to each other and hang out in the coffee corner when idle. The humans of the team sit at
-// the Team desks and walk over to agents when they answer or approve. Desks and people are drop targets
-// for tickets from the task pool; clicking a person opens a card with the actions for their state.
+// Office view of the orchestrator: a top-down 2D pixel office where the agents sit at their desks and show
+// what the server says they do (step, ticket, waiting for an answer) and carry tickets to each other when
+// they exchange a message. The humans of the team sit at the Team desks and bring their answer to an agent
+// when they decide a question. Agent desks and agents are drop targets for tickets from the task pool;
+// clicking a person opens a card with the actions for their state.
 // The scene can be zoomed (Ctrl/⌘ + wheel, pinch, +/−) and panned (drag, wheel).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AgentAvatar, PersonAvatar } from "../../components/AgentAvatar";
+import { AgentAvatar, PersonAvatar, usePersonSeed } from "../../components/AgentAvatar";
 import { CHAR_H, CHAR_W, Character, seedOf } from "../../components/sprites/Character";
 import { T } from "../../components/T";
+import { useBuild } from "../../lib/build";
 import { useT } from "../../lib/i18n";
-import { AGENT_STATUS, COLUMNS, PRIORITIES, ROLES } from "../../lib/roles";
+import { COLUMNS, PRIORITIES, ROLES } from "../../lib/roles";
 import { useTeam, type TeamMember } from "../../lib/team";
 import { useTheme } from "../../lib/theme";
-import type { Agent, Project, Question, Role, Ticket } from "../../lib/types";
-import type { TabProps } from "../../pages/WorkspacePage";
+import type { BuildAgent, BuildDecision, BuildRole as Role, BuildTask } from "../../../../shared/build";
 import { useDrop } from "../board/dnd";
-import { answerQuestion, approveTicket, assignTicket, moveTicket, requestFix } from "../board/logic";
+import { AGENT_STATE_LABEL, LOCK_REASON, openDecisionOf, useLive, type Live } from "../board/live";
 import { TicketDialog } from "../board/TicketDialog";
 import { FURNITURE_SIZE, Furniture, TILE, floorStyle, wallStyle } from "./furniture";
 import { HUMAN, colleagueActor, officeLayout, type Piece } from "./layout";
-import { useOfficeActors, type ActorView, type Bubble, type HumanActor, type Poke } from "./useOfficeActors";
+import { useOfficeActors, type ActorView, type Bubble, type HumanActor } from "./useOfficeActors";
 import "./office.css";
 
 const S = 3;
@@ -31,6 +32,8 @@ const STEP = 1.25;
 
 const ROLE_COLOR = Object.fromEntries(Object.entries(ROLES).map(([r, v]) => [r, v.color])) as Record<Role, string>;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** CSS modifier of an agent status for the pill; "done" looks like idle. */
+const pillOf = (a: BuildAgent) => (a.status === "done" ? "idle" : a.status);
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -132,15 +135,18 @@ function stack(items: (LabelBox & { id: string })[], step: number, placed: Label
   return out;
 }
 
-export function Office({ project, update, me }: TabProps) {
+export function Office({ me }: { me: string }) {
   const t = useT();
+  const live = useLive();
+  const { updateTicket } = useBuild();
   const team = useTeam();
   const theme = useTheme();
   const reduced = usePrefersReducedMotion();
+  const mySeed = usePersonSeed(me);
   const vp = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [openTicket, setOpenTicket] = useState<Ticket | null>(null);
+  const [openTicket, setOpenTicket] = useState<string | null>(null);
   const [toast, setToast] = useState<{ n: number; text: string; vars?: Record<string, string | number> } | null>(null);
 
   // Every colleague has a Team desk (stable plan); only the ones online are in the office.
@@ -150,16 +156,14 @@ export function Office({ project, update, me }: TabProps) {
   const self = team.find((m) => m.me);
 
   // The plan only depends on who is in the team, not on what they do.
-  const teamKey = project.agents.map((a) => `${a.id}:${a.role}`).join() + "|" + deskIds.join();
+  const teamKey = live.team.map((a) => `${a.id}:${a.role}`).join() + "|" + deskIds.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const layout = useMemo(() => officeLayout(project.agents, ROLE_COLOR, deskIds), [teamKey]);
+  const layout = useMemo(() => officeLayout(live.team, ROLE_COLOR, deskIds), [teamKey]);
   const humans: HumanActor[] = [
     { actor: HUMAN, name: me },
-    ...colleagues
-      .filter((m) => m.online)
-      .map((m) => ({ actor: colleagueActor(m.id), name: m.name, activity: m.activity, vars: m.activityVars, ticketId: m.ticketId })),
+    ...colleagues.filter((m) => m.online).map((m) => ({ actor: colleagueActor(m.id), name: m.name })),
   ];
-  const { views: actors, poke } = useOfficeActors(project, layout, reduced, humans);
+  const actors = useOfficeActors(live, layout, reduced, humans);
 
   const roomW = layout.w * T_PX + 2 * FRAME;
   const roomH = layout.h * T_PX + 2 * FRAME;
@@ -173,12 +177,9 @@ export function Office({ project, update, me }: TabProps) {
     return () => clearTimeout(id);
   }, [toast]);
 
-  const assign = (ticketId: string, to: string) => {
-    const member = memberOf(to);
-    const who = to === HUMAN ? { kind: "human" as const, id: me } : member ? { kind: "human" as const, id: member.name } : { kind: "agent" as const, id: to };
-    update((p) => assignTicket(p, ticketId, who, me));
-  };
-  const agentOf = (id: string) => project.agents.find((a) => a.id === id);
+  // Tickets can only be handed to agents (the server knows no human assignees), and not while the team plans or builds.
+  const assign = (ticketId: string, agentId: string) => void updateTicket(ticketId, { agentId });
+  const agentOf = (id: string) => live.team.find((a) => a.id === id);
 
   // ---- wheel, drag and pinch on the viewport ----
   const camRef = useRef({ zoomAt, panBy });
@@ -257,7 +258,7 @@ export function Office({ project, update, me }: TabProps) {
 
   // ---- labels: names and bubbles of people next to each other are stacked ----
   const nameOf = (id: string) => (id === HUMAN ? me : (memberOf(id)?.name ?? agentOf(id)?.name ?? ""));
-  const bubbleText = (b: Bubble) => (b.tone === "work" ? b.text : t(b.text, b.vars));
+  const bubbleText = (b: Bubble) => (b.tone === "work" ? b.text : t(b.text));
   // Match .office__name and .office__bubble offsets and line heights.
   const labels: LabelBox[] = [];
   const drops = stack(
@@ -282,6 +283,11 @@ export function Office({ project, update, me }: TabProps) {
   );
 
   const selView = selected ? actors.get(selected) : undefined;
+  // Always show the server's current version of the ticket; the dialog closes if the ticket is gone.
+  const dialogTicket = openTicket ? (live.tasks.find((x) => x.id === openTicket) ?? null) : null;
+  const tip = live.locked
+    ? "Das Team arbeitet gerade, Tickets sind gesperrt. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt."
+    : "Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt.";
 
   return (
     <div className="office">
@@ -326,19 +332,20 @@ export function Office({ project, update, me }: TabProps) {
           {layout.pieces
             .filter((piece) => piece.kind !== "whiteboard")
             .map((piece) => {
+              const agent = piece.owner ? agentOf(piece.owner) : undefined;
               const member = piece.owner ? memberOf(piece.owner) : undefined;
               return (
                 <PieceView
                   key={piece.key}
                   piece={piece}
-                  agent={piece.owner ? agentOf(piece.owner) : undefined}
+                  agent={agent}
                   member={member}
-                  onDrop={piece.owner ? (id) => assign(id, piece.owner!) : undefined}
+                  onDrop={agent && !live.locked ? (id) => assign(id, agent.id) : undefined}
                 />
               );
             })}
 
-          <Whiteboard project={project} piece={layout.whiteboard} />
+          <Whiteboard live={live} piece={layout.whiteboard} />
 
           {[...actors].map(([id, v]) => {
             const agent = agentOf(id);
@@ -349,7 +356,7 @@ export function Office({ project, update, me }: TabProps) {
                 id={id}
                 view={v}
                 name={nameOf(id)}
-                seed={agent ? (agent.avatar ?? seedOf(agent.id)) : member ? member.seed : (self?.seed ?? seedOf(me))}
+                seed={agent ? (agent.avatar ?? seedOf(agent.id)) : member ? member.seed : (self?.seed ?? mySeed)}
                 role={agent?.role}
                 color={agent ? ROLES[agent.role].color : member ? member.color : "#1d1d1b"}
                 kind={agent ? "agent" : id === HUMAN ? "me" : "colleague"}
@@ -360,7 +367,8 @@ export function Office({ project, update, me }: TabProps) {
                 active={selected === id || hovered === id}
                 onHover={(on) => setHovered((h) => (on ? id : h === id ? null : h))}
                 onSelect={() => setSelected((s) => (s === id ? null : id))}
-                onDrop={(tk) => assign(tk, id)}
+                onDrop={(tk) => agent && assign(tk, agent.id)}
+                droppable={!!agent && !live.locked}
               />
             );
           })}
@@ -376,17 +384,16 @@ export function Office({ project, update, me }: TabProps) {
               half: (CHAR_W * S * cam.z) / 2,
             }}
             box={size}
-            project={project}
-            update={update}
+            live={live}
             me={me}
+            mySeed={self?.seed ?? mySeed}
             member={memberOf(selected)}
             onClose={() => setSelected(null)}
             onOpenTicket={(tk) => {
               setSelected(null);
-              setOpenTicket(tk);
+              setOpenTicket(tk.id);
             }}
             notify={notify}
-            poke={poke}
           />
         )}
 
@@ -401,7 +408,7 @@ export function Office({ project, update, me }: TabProps) {
         <ul className="office__legend">
           <li>
             <i className="office__key office__key--work" />
-            <T k="arbeitet am Schreibtisch" />
+            <T k="arbeitet (Schritt in der Sprechblase)" />
           </li>
           <li>
             <i className="office__key office__key--ask">?</i>
@@ -416,8 +423,7 @@ export function Office({ project, update, me }: TabProps) {
             <T k="Mensch im Team" />
           </li>
           <li>
-            <i className="office__key office__key--free">☕</i>
-            <T k="frei" />
+            <T k="sitzt am Platz: bereit" />
           </li>
         </ul>
         <div className="office__zoom" role="group" aria-label={t("Zoom")}>
@@ -434,19 +440,19 @@ export function Office({ project, update, me }: TabProps) {
             <T k="Einpassen" />
           </button>
         </div>
-        <p className="office__tip" title={t("Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt.")}>
-          {t("Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen. Person anklicken für Aktionen. Strg/⌘ + Mausrad zoomt, Ziehen verschiebt.")}
+        <p className="office__tip" title={t(tip)}>
+          {t(tip)}
         </p>
       </div>
 
-      {openTicket && <TicketDialog ticket={openTicket} project={project} update={update} me={me} onClose={() => setOpenTicket(null)} />}
+      {dialogTicket && <TicketDialog ticket={dialogTicket} onClose={() => setOpenTicket(null)} />}
     </div>
   );
 }
 
 // ---------- Furniture ----------
 
-function PieceView({ piece, agent, member, onDrop }: { piece: Piece; agent?: Agent; member?: TeamMember; onDrop?: (ticketId: string) => void }) {
+function PieceView({ piece, agent, member, onDrop }: { piece: Piece; agent?: BuildAgent; member?: TeamMember; onDrop?: (ticketId: string) => void }) {
   const t = useT();
   const drop = useDrop(onDrop ?? (() => {}));
   const [w, h] = FURNITURE_SIZE[piece.kind];
@@ -478,13 +484,13 @@ const SHORT: Record<string, string> = { backlog: "Backlog", doing: "In Arbeit", 
 /** Wall kanban board, wider than the pixel whiteboard so numbers and labels stay readable. */
 const BOARD_TILES = 5;
 
-function Whiteboard({ project, piece }: { project: Project; piece: Piece }) {
+function Whiteboard({ live, piece }: { live: Live; piece: Piece }) {
   const t = useT();
   return (
     <div className="office__board" style={{ left: (piece.x - 0.4) * T_PX, top: piece.y * T_PX, width: BOARD_TILES * T_PX, height: 1.3 * T_PX }} title={t("Kanban-Stand")}>
       <div className="office__board-surface">
         {COLUMNS.map((c) => {
-          const n = project.tickets.filter((x) => x.status === c.id).length;
+          const n = live.tasks.filter((x) => x.status === c.id).length;
           return (
             <div key={c.id} className={`office__board-col office__board-col--${c.id}`}>
               <span className="office__board-label">{t(SHORT[c.id]!)}</span>
@@ -521,9 +527,10 @@ function Person(props: {
   onHover: (on: boolean) => void;
   onSelect: () => void;
   onDrop: (ticketId: string) => void;
+  droppable: boolean;
 }) {
   const { view } = props;
-  const drop = useDrop(props.onDrop);
+  const drop = useDrop(props.onDrop, props.droppable);
   const moving = view.pose === "walk";
   const style = {
     transform: `translate(${view.x * T_PX - (CHAR_W * S) / 2}px, ${view.y * T_PX - CHAR_H * S}px)`,
@@ -575,14 +582,13 @@ interface CardProps {
   id: string;
   anchor: { x: number; top: number; feet: number; half: number };
   box: { w: number; h: number };
-  project: Project;
-  update: TabProps["update"];
+  live: Live;
   me: string;
+  mySeed: number;
   member?: TeamMember;
   onClose: () => void;
-  onOpenTicket: (t: Ticket) => void;
+  onOpenTicket: (t: BuildTask) => void;
   notify: (text: string, vars?: Record<string, string | number>) => void;
-  poke: Poke;
 }
 
 /** Places the card next to the person (right, else left), inside the viewport. */
@@ -613,10 +619,10 @@ function usePlacement(anchor: CardProps["anchor"], box: CardProps["box"]) {
 }
 
 function PersonCard(props: CardProps) {
-  const { id, project, me, member } = props;
+  const { id, live, me, member } = props;
   const t = useT();
   const { ref, style } = usePlacement(props.anchor, props.box);
-  const agent = project.agents.find((a) => a.id === id);
+  const agent = live.team.find((a) => a.id === id);
 
   let body: ReactNode;
   let head: ReactNode;
@@ -639,15 +645,21 @@ function PersonCard(props: CardProps) {
         <PersonAvatar name={member.name} seed={member.seed} size={34} />
         <span className="office__card-who">
           <strong>{member.name}</strong>
-          <span className="office__card-role">{member.title ?? t("Teammitglied")}</span>
+          <span className="office__card-role">{t(member.title ?? "Teammitglied")}</span>
         </span>
       </>
     );
-    body = <ColleagueActions {...props} member={member} />;
+    body = (
+      <div className="office__card-state">
+        <span className={`office__pill office__pill--${member.online ? "online" : "idle"}`}>
+          <T k={member.online ? "Online" : "Offline"} />
+        </span>
+      </div>
+    );
   } else {
     head = (
       <>
-        <PersonAvatar name={me} size={34} />
+        <PersonAvatar name={me} seed={props.mySeed} size={34} />
         <span className="office__card-who">
           <strong>{me}</strong>
           <span className="office__card-role">{t("Du · Team, gibt frei")}</span>
@@ -681,7 +693,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function TicketLine({ ticket }: { ticket: Ticket }) {
+function TicketLine({ ticket }: { ticket: BuildTask }) {
   return (
     <span className="office__tline" title={`${ticket.key}: ${ticket.title}`}>
       <span className="ticket__key">{ticket.key}</span>
@@ -690,9 +702,10 @@ function TicketLine({ ticket }: { ticket: Ticket }) {
   );
 }
 
-/** Answer options of an open question. */
-function AnswerQuestion({ q, project, update, me, notify, onClose, withAgent }: CardProps & { q: Question; withAgent?: boolean }) {
-  const agent = project.agents.find((a) => a.id === q.agentId);
+/** Answer options of an open question. The first valid answer wins on the server (F07). */
+function AnswerQuestion({ q, live, notify, onClose, withAgent }: CardProps & { q: BuildDecision; withAgent?: boolean }) {
+  const { answerDecision, busy } = useBuild();
+  const agent = live.team.find((a) => a.id === q.agentId);
   return (
     <div className="office__q">
       {withAgent && agent && <span className="office__q-from">{agent.name}</span>}
@@ -703,8 +716,9 @@ function AnswerQuestion({ q, project, update, me, notify, onClose, withAgent }: 
             key={o}
             type="button"
             className="office__opt"
-            onClick={() => {
-              update((p) => answerQuestion(p, q.id, o, me));
+            disabled={busy}
+            onClick={async () => {
+              if (!(await answerDecision(q.id, o))) return;
               notify("Antwort an {name} gesendet", { name: agent?.name ?? "Agent" });
               onClose();
             }}
@@ -717,82 +731,35 @@ function AnswerQuestion({ q, project, update, me, notify, onClose, withAgent }: 
   );
 }
 
-/** Approve or send back a ticket in review. */
-function ReviewItem({ ticket, update, me, notify, onClose }: CardProps & { ticket: Ticket }) {
-  const t = useT();
-  const [back, setBack] = useState(false);
-  const [reason, setReason] = useState("");
-  return (
-    <div className="office__review">
-      <TicketLine ticket={ticket} />
-      {back ? (
-        <form
-          className="office__back"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const report = reason.trim() || t("Bitte nachbessern.");
-            update((p) => requestFix(p, ticket.id, report, me));
-            notify("{key} zurückgegeben", { key: ticket.key });
-            onClose();
-          }}
-        >
-          <input className="office__input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Kurzer Grund …")} aria-label={t("Grund")} />
-          <div className="office__actions">
-            <button type="submit" className="btn btn--sm office__danger">
-              <T k="Zurückgeben" />
-            </button>
-            <button type="button" className="btn btn--sm btn--ghost" onClick={() => setBack(false)}>
-              <T k="Abbrechen" />
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="office__actions">
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            onClick={() => {
-              update((p) => approveTicket(p, ticket.id, me));
-              notify("{key} freigegeben", { key: ticket.key });
-              onClose();
-            }}
-          >
-            <T k="Freigeben" />
-          </button>
-          <button type="button" className="btn btn--sm" onClick={() => setBack(true)}>
-            <T k="Zurückgeben" />
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
+const rank = (t: BuildTask) => PRIORITIES.indexOf(t.priority);
 
-const rank = (t: Ticket) => PRIORITIES.indexOf(t.priority);
-
-function AgentActions(props: CardProps & { agent: Agent }) {
-  const { agent, project, update, me, notify, onClose } = props;
+function AgentActions(props: CardProps & { agent: BuildAgent }) {
+  const { agent, live, notify, onClose } = props;
   const t = useT();
+  const { updateTicket, busy } = useBuild();
   const [pickAgent, setPickAgent] = useState(false);
-  const ticket = project.tickets.find((x) => x.id === agent.ticketId);
-  const question = project.questions.find((q) => q.agentId === agent.id && !q.answer);
-  const reviews = project.tickets.filter((x) => x.status === "review" && x.assignee?.kind === "agent" && x.assignee.id === agent.id);
-  const reports = (agent.role === "qa" ? project.tickets.filter((x) => x.report && x.status === "doing") : ticket?.report ? [ticket] : []).slice(0, 3);
-  const backlog = project.tickets
+  const ticket = live.tasks.find((x) => x.id === agent.ticketId);
+  const question = openDecisionOf(agent.id, live.decisions);
+  const reports = (agent.role === "qa" ? live.tasks.filter((x) => x.report && x.status === "doing") : ticket?.report ? [ticket] : []).slice(0, 3);
+  const backlog = live.tasks
     .filter((x) => x.status === "backlog")
     .sort((a, b) => Number(b.role === agent.role) - Number(a.role === agent.role) || rank(a) - rank(b))
     .slice(0, 5);
-  const assignTo = (tk: Ticket, to: Agent | "me") => {
-    update((p) => assignTicket(p, tk.id, to === "me" ? { kind: "human", id: me } : { kind: "agent", id: to.id }, me));
-    notify("{key} an {name} zugewiesen", { key: tk.key, name: to === "me" ? me : to.name });
+  // the server refuses ticket changes while the team plans or builds
+  const blocked = live.locked || busy;
+  const lockTitle = live.locked ? t(LOCK_REASON) : undefined;
+  const assignTo = async (tk: BuildTask, to: BuildAgent) => {
+    if (!(await updateTicket(tk.id, { agentId: to.id }))) return;
+    notify("{key} an {name} zugewiesen", { key: tk.key, name: to.name });
     onClose();
   };
+  const open = ticket && ticket.status !== "done" ? ticket : undefined;
 
   return (
     <>
       <div className="office__card-state">
-        <span className={`office__pill office__pill--${agent.status}`}>
-          <T k={AGENT_STATUS[agent.status]} />
+        <span className={`office__pill office__pill--${pillOf(agent)}`}>
+          <T k={AGENT_STATE_LABEL[agent.status]} />
         </span>
         {agent.step && <span className="office__card-step">{agent.step}</span>}
       </div>
@@ -805,14 +772,6 @@ function AgentActions(props: CardProps & { agent: Agent }) {
       {question && (
         <Section title="Rückfrage beantworten">
           <AnswerQuestion {...props} q={question} />
-        </Section>
-      )}
-
-      {reviews.length > 0 && (
-        <Section title="Zur Freigabe">
-          {reviews.map((x) => (
-            <ReviewItem key={x.id} {...props} ticket={x} />
-          ))}
         </Section>
       )}
 
@@ -833,52 +792,63 @@ function AgentActions(props: CardProps & { agent: Agent }) {
             <button type="button" className="btn btn--sm" onClick={() => props.onOpenTicket(ticket)}>
               <T k="Ticket öffnen" />
             </button>
-            <button type="button" className={`btn btn--sm ${pickAgent ? "is-on" : ""}`} aria-expanded={pickAgent} onClick={() => setPickAgent((v) => !v)}>
-              <T k="Neu zuweisen" />
-            </button>
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={() => {
-                update((p) => moveTicket(assignTicket(p, ticket.id, undefined, me), ticket.id, "backlog"));
-                notify("{key} pausiert, zurück im Backlog", { key: ticket.key });
-                onClose();
-              }}
-            >
-              <T k="Pausieren" />
-            </button>
+            {open && (
+              <>
+                <button
+                  type="button"
+                  className={`btn btn--sm ${pickAgent ? "is-on" : ""}`}
+                  aria-expanded={pickAgent}
+                  disabled={blocked}
+                  title={lockTitle}
+                  onClick={() => setPickAgent((v) => !v)}
+                >
+                  <T k="Neu zuweisen" />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={blocked}
+                  title={lockTitle}
+                  onClick={async () => {
+                    if (!(await updateTicket(open.id, { agentId: null, status: "backlog" }))) return;
+                    notify("{key} pausiert, zurück im Backlog", { key: open.key });
+                    onClose();
+                  }}
+                >
+                  <T k="Pausieren" />
+                </button>
+              </>
+            )}
           </div>
-          {pickAgent && (
+          {open && pickAgent && !blocked && (
             <div className="office__picks">
-              {project.agents
+              {live.team
                 .filter((a) => a.id !== agent.id)
-                .sort((a, b) => Number(b.role === ticket.role) - Number(a.role === ticket.role))
+                .sort((a, b) => Number(b.role === open.role) - Number(a.role === open.role))
                 .map((a) => (
-                  <button key={a.id} type="button" className="office__pick" onClick={() => assignTo(ticket, a)}>
+                  <button key={a.id} type="button" className="office__pick" onClick={() => void assignTo(open, a)}>
                     <AgentAvatar agent={a} size={20} />
                     <span className="office__pick-name">{a.name}</span>
-                    <span className={`office__pill office__pill--${a.status}`}>
-                      <T k={AGENT_STATUS[a.status]} />
+                    <span className={`office__pill office__pill--${pillOf(a)}`}>
+                      <T k={AGENT_STATE_LABEL[a.status]} />
                     </span>
                   </button>
                 ))}
-              <button type="button" className="office__pick" onClick={() => assignTo(ticket, "me")}>
-                <PersonAvatar name={me} size={20} />
-                <span className="office__pick-name">{t("Mir selbst")}</span>
-              </button>
             </div>
           )}
         </Section>
       )}
 
-      {!ticket && !question && (
+      {!open && !question && (
         <Section title="Ticket zuweisen">
-          {backlog.length === 0 ? (
+          {live.locked ? (
+            <p className="office__muted">{t(LOCK_REASON)}</p>
+          ) : backlog.length === 0 ? (
             <p className="office__muted">{t("Kein offenes Ticket im Backlog.")}</p>
           ) : (
             <div className="office__picks">
               {backlog.map((x) => (
-                <button key={x.id} type="button" className="office__pick" onClick={() => assignTo(x, agent)}>
+                <button key={x.id} type="button" className="office__pick" disabled={busy} onClick={() => void assignTo(x, agent)}>
                   <TicketLine ticket={x} />
                 </button>
               ))}
@@ -891,10 +861,10 @@ function AgentActions(props: CardProps & { agent: Agent }) {
 }
 
 function MyActions(props: CardProps) {
-  const { project } = props;
+  const { live } = props;
   const t = useT();
-  const questions = project.questions.filter((q) => !q.answer);
-  const reviews = project.tickets.filter((x) => x.status === "review");
+  const questions = live.decisions.filter((q) => !q.answer);
+  const reviews = live.tasks.filter((x) => x.status === "review");
   return (
     <>
       <div className="office__card-state">
@@ -913,69 +883,13 @@ function MyActions(props: CardProps) {
       {reviews.length > 0 && (
         <Section title="Zur Freigabe">
           {reviews.map((x) => (
-            <ReviewItem key={x.id} {...props} ticket={x} />
+            <div key={x.id} className="office__review">
+              <TicketLine ticket={x} />
+            </div>
           ))}
         </Section>
       )}
       {questions.length === 0 && reviews.length === 0 && <p className="office__muted">{t("Nichts zu tun: keine Rückfragen, keine Freigaben.")}</p>}
-    </>
-  );
-}
-
-function ColleagueActions(props: CardProps & { member: TeamMember }) {
-  const { member, project, notify, poke, onClose } = props;
-  const t = useT();
-  const ticket = member.ticketId ? project.tickets.find((x) => x.id === member.ticketId) : undefined;
-  const actor = colleagueActor(member.id);
-  return (
-    <>
-      <div className="office__card-state">
-        <span className={`office__pill office__pill--${member.online ? "online" : "idle"}`}>
-          <T k={member.online ? "Online" : "Offline"} />
-        </span>
-        {member.demo && (
-          <span className="office__pill">
-            <T k="Demo" />
-          </span>
-        )}
-      </div>
-      {member.activity && <p className="office__card-activity">{t(member.activity, member.activityVars)}</p>}
-      {ticket && (
-        <p className="office__card-ticket">
-          <TicketLine ticket={ticket} />
-        </p>
-      )}
-      <Section title="Aktionen">
-        <div className="office__actions">
-          <button
-            type="button"
-            className="btn btn--sm btn--primary"
-            onClick={() => {
-              poke(HUMAN, actor, { tone: "ping", text: "Ping!" });
-              notify("Ping an {name} gesendet", { name: member.name });
-              onClose();
-            }}
-          >
-            <T k="Anpingen" />
-          </button>
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={() => {
-              poke(HUMAN, actor, { tone: "ping", text: "@{name}", vars: { name: member.name.split(" ")[0]! } });
-              notify(ticket ? "{name} in {key} erwähnt" : "{name} erwähnt", { name: member.name, key: ticket?.key ?? "" });
-              onClose();
-            }}
-          >
-            <T k="Erwähnen" />
-          </button>
-          {ticket && (
-            <button type="button" className="btn btn--sm" onClick={() => props.onOpenTicket(ticket)}>
-              <T k="Ticket öffnen" />
-            </button>
-          )}
-        </div>
-      </Section>
     </>
   );
 }

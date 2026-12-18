@@ -78,5 +78,7 @@ export default {
   "Bitte mit {offer} abgleichen und mögliche Mehrkosten vor dem Versand prüfen.": "Check against {offer} and review any additional costs before sending.",
   "Hallo {name}, danke für deine Nachricht. Wir prüfen, ob der Wunsch im Angebot enthalten ist, und stimmen mögliche Mehrkosten vor der Umsetzung mit dir ab.": "Hello {name}, thanks for your message. We’ll check whether the quote covers your request and agree on any extra costs with you before implementation.",
   "Das ursprüngliche Angebot fehlt oder wurde geändert. Bitte den Umfang erneut prüfen.": "The original quote is missing or has changed. Please review the scope again.",
-  "Nachricht von {name}": "Message from {name}"
+  "Nachricht von {name}": "Message from {name}",
+  "Die Freigabe konnte nicht protokolliert werden. Bitte erneut versuchen.": "The approval could not be logged. Please try again.",
+  "Kundennachrichten und Antwortentwürfe liegen vorerst nur auf diesem Gerät. Geprüfte Entwürfe stehen für alle im Protokoll.": "Customer messages and reply drafts are stored on this device only for now. Reviewed drafts appear in the log for everyone."
 };
