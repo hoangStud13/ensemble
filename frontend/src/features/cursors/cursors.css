@@ -1,9 +1,9 @@
 .cursor-layer {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: visible;
   pointer-events: none;
-  z-index: 50;
+  z-index: 20;
 }
 
 .remote-cursor {
@@ -31,7 +31,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--cursor-color);
-  color: #fff;
+  color: var(--cursor-ink, #fff);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;

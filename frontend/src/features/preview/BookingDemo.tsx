@@ -1,4 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import type { PeerInfo } from "../../../../shared/protocol";
+import { inkOn } from "../../lib/color";
 import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
 import { BISTRO_PHONE, GUESTS_MAX, GUESTS_MIN, MODE_LABEL, bookingMode } from "./rule";
@@ -16,27 +18,52 @@ export const ELEMENT_LABEL: Record<ElementId, string> = {
   hint: "Hinweis zur Buchungsregel",
 };
 
+/** Order of the elements in the layer list. */
+export const ELEMENT_ORDER: ElementId[] = ["header", "date", "time", "guests", "name", "hint", "submit"];
+
 export interface PickHandlers {
   pointMode: boolean;
   selected: ElementId | null;
   badges: Partial<Record<ElementId, Agent[]>>;
+  /** People currently pointing at each element (F03). */
+  people: Partial<Record<ElementId, PeerInfo[]>>;
+  commentCount: Partial<Record<ElementId, number>>;
+  /** Point & Speak click: opens the popover. */
   onPick: (id: ElementId, el: HTMLElement) => void;
+  /** Normal click: selects the element for the side panel. The page keeps working. */
+  onSelect: (id: ElementId) => void;
 }
 
 function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: ReactNode }) {
   const agents = h.badges[id] ?? [];
+  const people = h.people[id] ?? [];
+  const comments = h.commentCount[id] ?? 0;
+  const lead = people[0];
   return (
     <div
-      className={`pick ${h.selected === id ? "pick--selected" : ""}`}
+      className={`pick ${h.selected === id ? "pick--selected" : ""} ${lead ? "pick--peer" : ""}`}
+      style={lead ? ({ "--peer": lead.color, "--peer-ink": inkOn(lead.color) } as CSSProperties) : undefined}
       data-label={ELEMENT_LABEL[id]}
+      data-area={id}
       onClickCapture={(e) => {
-        if (!h.pointMode) return;
+        if (!h.pointMode) {
+          h.onSelect(id);
+          return;
+        }
         e.preventDefault();
         e.stopPropagation();
         h.onPick(id, e.currentTarget);
       }}
     >
       {children}
+      {lead && (
+        <span className="pick__peer">{people.length > 1 ? `${lead.name} +${people.length - 1}` : lead.name}</span>
+      )}
+      {comments > 0 && (
+        <span className="pick__pin" title={`${comments} Kommentar${comments === 1 ? "" : "e"}`}>
+          {comments}
+        </span>
+      )}
       {agents.length > 0 && (
         <div className="pick__agents">
           {agents.map((a) => (
