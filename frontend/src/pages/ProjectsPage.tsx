@@ -1,6 +1,6 @@
+import { AgentAvatar } from "../components/AgentAvatar";
 import { Icon } from "../components/Icon";
 import { Topbar } from "../components/Topbar";
-import { ROLES } from "../lib/roles";
 import { navigate } from "../lib/router";
 import { useStore } from "../lib/store";
 
@@ -44,9 +44,7 @@ export function ProjectsPage() {
                 <p className="project-card__desc">{p.description}</p>
                 <div className="project-card__agents">
                   {p.agents.map((a) => (
-                    <span key={a.id} className="role-dot" style={{ background: ROLES[a.role].color }} title={a.name}>
-                      <Icon name={ROLES[a.role].icon} size={12} />
-                    </span>
+                    <AgentAvatar key={a.id} agent={a} size={26} />
                   ))}
                 </div>
                 <div className="project-card__meta">

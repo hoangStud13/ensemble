@@ -1,216 +1,451 @@
-// Orchestrator view: agent hierarchy (Menschen → PM → Frontend/Backend → QA) and who talks to whom right now.
+// Orchestrator view: the agent hierarchy (Team → PM → Frontend/Backend/QA), task assignment by drag and drop,
+// and the communication between agents as messages travelling along the connections.
+import { useEffect, useRef, useState } from "react";
+import { AgentAvatar, MeAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
-import { ROLES } from "../../lib/roles";
-import type { Agent, Project } from "../../lib/types";
+import { PRIORITIES, ROLES, ROLE_ORDER } from "../../lib/roles";
+import type { Agent, LogEntry, Project, Ticket } from "../../lib/types";
+import type { TabProps } from "../../pages/WorkspacePage";
+import { AgentName } from "./AgentName";
 import { StatusBadge } from "./BoardView";
+import { dragTicket, useDrop } from "./dnd";
+import { assignTicket, editAgent, moveTicket } from "./logic";
+import { Office } from "../office/Office";
 import "./orchestrator.css";
 
 const HUMAN = "human";
-/** How long a message keeps its edge animated */
-const RECENT_MS = 10_000;
+/** How long a message keeps travelling along its connection */
+const RECENT_MS = 9_000;
 
-type EdgeKind = "delegate" | "handoff" | "return" | "question" | "answer" | "goal";
+const NODE_W = 220;
+const NODE_H = 156;
+const TEAM_H = 78;
+const GAP = 28;
+const TOP = 20;
+const PM_TOP = TOP + TEAM_H + 54;
+const ROW_TOP = PM_TOP + NODE_H + 74;
 
-interface Edge {
-  from: string;
-  to: string;
-  kind: EdgeKind;
-  label: string;
-  active: boolean;
-  text?: string;
+type Pt = [number, number];
+/** A route is a list of segments; a segment with c1/c2 is a cubic curve, otherwise a straight line. */
+interface Seg {
+  a: Pt;
+  b: Pt;
+  c1?: Pt;
+  c2?: Pt;
 }
 
-interface Pos {
-  x: number;
-  y: number;
+const reverse = (r: Seg[]): Seg[] => [...r].reverse().map((s) => ({ a: s.b, b: s.a, c1: s.c2, c2: s.c1 }));
+
+function toPath(r: Seg[]): string {
+  if (!r.length) return "";
+  return (
+    `M${r[0]!.a.join(" ")}` +
+    r.map((s) => (s.c1 && s.c2 ? ` C${s.c1.join(" ")} ${s.c2.join(" ")} ${s.b.join(" ")}` : ` L${s.b.join(" ")}`)).join("")
+  );
 }
 
-/** Spread n nodes evenly on a row. */
-function row(ids: string[], y: number, pos: Map<string, Pos>) {
-  ids.forEach((id, i) => pos.set(id, { x: ((i + 1) / (ids.length + 1)) * 100, y }));
+type MsgKind = "delegate" | "handoff" | "return" | "review" | "answer" | "question";
+
+const KIND_LABEL: Record<MsgKind, string> = {
+  delegate: "zugewiesen",
+  handoff: "an QA",
+  return: "zurück",
+  review: "zur Freigabe",
+  answer: "Antwort",
+  question: "Rückfrage",
+};
+
+function msgKind(p: Project, e: LogEntry): MsgKind {
+  const from = p.agents.find((a) => a.id === e.from);
+  const to = p.agents.find((a) => a.id === e.to);
+  if (e.kind === "antwort") return "answer";
+  if (e.to === HUMAN) return "review";
+  if (e.text.includes("zurückgegeben")) return "return";
+  if (to?.role === "qa" && from && from.role !== "pm") return "handoff";
+  return "delegate";
 }
 
-/** Messages look like "A → B: text" in the log. Resolve both names to node ids. */
-function parseMessage(p: Project, text: string): { from: string; to: string; rest: string } | null {
-  const m = /^(.+?) → (.+?): (.*)$/.exec(text);
-  if (!m) return null;
-  const resolve = (name: string) =>
-    p.agents.find((a) => a.name === name)?.id ??
-    (name === "QA" ? p.agents.find((a) => a.role === "qa")?.id : undefined) ??
-    HUMAN;
-  return { from: resolve(m[1]!), to: resolve(m[2]!), rest: m[3]! };
+const ticketKeyIn = (text: string) => /\b[A-ZÄÖÜ]{2,}-\d+\b/.exec(text)?.[0];
+
+// ---------- Layout ----------
+
+interface Layout {
+  width: number;
+  height: number;
+  pos: Map<string, { x: number; y: number; w: number; h: number }>;
+  /** tree connection from the PM (or Team) down to a node */
+  tree: Map<string, Seg[]>;
+  /** handoff arc from a developer to a QA agent, keyed "dev>qa" */
+  arcs: Map<string, { route: Seg[]; label: Pt }>;
+  pmId?: string;
 }
 
-function buildEdges(p: Project, now: number): Edge[] {
-  const pm = p.agents.filter((a) => a.role === "pm");
-  const devs = p.agents.filter((a) => a.role === "frontend" || a.role === "backend");
-  const qas = p.agents.filter((a) => a.role === "qa");
-  const edges: Edge[] = [];
-  const add = (from: string, to: string, kind: EdgeKind, label: string) => edges.push({ from, to, kind, label, active: false });
+function layout(p: Project, containerW: number): Layout {
+  const pm = p.agents.find((a) => a.role === "pm");
+  const workers = p.agents
+    .filter((a) => a !== pm)
+    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+  const rowW = workers.length * NODE_W + Math.max(0, workers.length - 1) * GAP;
+  const width = Math.max(containerW, rowW + 2 * GAP);
+  const cx = width / 2;
+  const pos: Layout["pos"] = new Map();
+  pos.set(HUMAN, { x: cx, y: TOP + TEAM_H / 2, w: NODE_W, h: TEAM_H });
+  if (pm) pos.set(pm.id, { x: cx, y: PM_TOP + NODE_H / 2, w: NODE_W + 20, h: NODE_H });
+  workers.forEach((a, i) => {
+    pos.set(a.id, { x: cx - rowW / 2 + NODE_W / 2 + i * (NODE_W + GAP), y: ROW_TOP + NODE_H / 2, w: NODE_W, h: NODE_H });
+  });
 
-  pm.forEach((m) => add(HUMAN, m.id, "goal", "Ziele & Freigaben"));
-  pm.forEach((m) => [...devs, ...qas].forEach((a) => add(m.id, a.id, "delegate", "delegiert")));
-  devs.forEach((d) => qas.forEach((q) => add(d.id, q.id, "handoff", "übergibt")));
-  devs.forEach((d) => qas.forEach((q) => add(q.id, d.id, "return", "gibt zurück")));
+  const bottom = (id: string): Pt => [pos.get(id)!.x, pos.get(id)!.y + pos.get(id)!.h / 2];
+  const top = (id: string): Pt => [pos.get(id)!.x, pos.get(id)!.y - pos.get(id)!.h / 2];
 
-  // Recent log messages light up their edge.
-  for (const e of p.log) {
-    if (now - e.at > RECENT_MS) continue;
-    const msg = parseMessage(p, e.text);
-    const edge = msg && edges.find((x) => x.from === msg.from && x.to === msg.to);
-    if (edge) {
-      edge.active = true;
-      edge.text = msg.rest;
-    }
+  const tree: Layout["tree"] = new Map();
+  const parent = pm ? pm.id : HUMAN;
+  if (pm) tree.set(pm.id, [{ a: bottom(HUMAN), b: top(pm.id) }]);
+  const pb = bottom(parent);
+  const midY = (pb[1] + ROW_TOP) / 2;
+  for (const w of workers) {
+    const t = top(w.id);
+    tree.set(w.id, [
+      { a: pb, b: [pb[0], midY] },
+      { a: [pb[0], midY], b: [t[0], midY] },
+      { a: [t[0], midY], b: t },
+    ]);
   }
-  // An agent currently working on a ticket keeps its delegation edge lit.
-  for (const a of [...devs, ...qas]) {
-    const edge = edges.find((x) => x.kind === "delegate" && x.to === a.id);
-    if (edge && a.status === "working" && !edge.active) edge.active = true;
+
+  // Handoff arcs run below the cards, nested by span so they never lie on top of each other.
+  const arcs: Layout["arcs"] = new Map();
+  const devs = workers.filter((a) => a.role === "frontend" || a.role === "backend");
+  const qas = workers.filter((a) => a.role === "qa");
+  let maxDepth = 0;
+  for (const q of qas) {
+    devs.forEach((d, i) => {
+      const a = bottom(d.id);
+      const qb = bottom(q.id);
+      const b: Pt = [qb[0] + (i - (devs.length - 1) / 2) * 16, qb[1]];
+      const depth = 34 + Math.abs(b[0] - a[0]) * 0.16;
+      maxDepth = Math.max(maxDepth, depth);
+      const route: Seg[] = [{ a, b, c1: [a[0], a[1] + depth], c2: [b[0], b[1] + depth] }];
+      arcs.set(`${d.id}>${q.id}`, { route, label: [(a[0] + b[0]) / 2, a[1] + depth * 0.75] });
+    });
   }
-  // Questions go up to the humans; fresh answers come back down.
-  for (const q of p.questions) {
-    if (!q.answer) edges.push({ from: q.agentId, to: HUMAN, kind: "question", label: "Rückfrage", active: true, text: q.text });
-    else if (now - q.answer.at < RECENT_MS)
-      edges.push({ from: HUMAN, to: q.agentId, kind: "answer", label: "Antwort", active: true, text: q.answer.option });
-  }
-  return edges;
+
+  return { width, height: ROW_TOP + NODE_H + maxDepth + 40, pos, tree, arcs, pmId: pm?.id };
 }
 
-export function Orchestrator({ project, me }: { project: Project; me: string }) {
-  const now = Date.now();
-  const pos = new Map<string, Pos>();
-  row([HUMAN], 9, pos);
-  row(project.agents.filter((a) => a.role === "pm").map((a) => a.id), 32, pos);
-  row(project.agents.filter((a) => a.role === "frontend" || a.role === "backend").map((a) => a.id), 60, pos);
-  row(project.agents.filter((a) => a.role === "qa").map((a) => a.id), 88, pos);
+/** Route a message from one participant to another along the drawn connections. */
+function route(l: Layout, from: string, to: string): { route: Seg[]; label: Pt } | null {
+  const arc = l.arcs.get(`${from}>${to}`) ?? l.arcs.get(`${to}>${from}`);
+  if (arc) return { route: l.arcs.has(`${from}>${to}`) ? arc.route : reverse(arc.route), label: arc.label };
+  const up = (id: string): Seg[] => (id === HUMAN ? [] : id === l.pmId ? reverse(l.tree.get(id)!) : [...reverse(l.tree.get(id) ?? []), ...(l.pmId ? reverse(l.tree.get(l.pmId)!) : [])]);
+  const down = (id: string) => reverse(up(id));
+  if (!l.pos.has(from) || !l.pos.has(to)) return null;
+  // via the common ancestor: up from `from` to Team, then down to `to`, cutting the shared part
+  const a = up(from);
+  const b = down(to);
+  let i = 0;
+  while (i < a.length && i < b.length && a[a.length - 1 - i]!.a.join() === b[i]!.b.join() && a[a.length - 1 - i]!.b.join() === b[i]!.a.join()) i++;
+  const r = [...a.slice(0, a.length - i), ...b.slice(i)];
+  if (!r.length) return null;
+  const mid = r[Math.floor(r.length / 2)]!;
+  return { route: r, label: [(mid.a[0] + mid.b[0]) / 2, (mid.a[1] + mid.b[1]) / 2] };
+}
 
-  const edges = buildEdges(project, now).filter((e) => pos.has(e.from) && pos.has(e.to));
-  const hasReverse = (e: Edge) => edges.some((x) => x.from === e.to && x.to === e.from);
+// ---------- View ----------
+
+export function Orchestrator({ project, update, me }: TabProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [containerW, setContainerW] = useState(900);
+  const [now, setNow] = useState(Date.now());
+  const [mode, setMode] = useState<"diagram" | "office">(() => (localStorage.getItem("orch-mode") === "office" ? "office" : "diagram"));
+  const switchMode = (m: "diagram" | "office") => {
+    setMode(m);
+    localStorage.setItem("orch-mode", m);
+  };
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setContainerW(el.clientWidth));
+    ro.observe(el);
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      ro.disconnect();
+      clearInterval(t);
+    };
+  }, []);
+
+  const l = layout(project, containerW);
+  // Shrink the whole diagram when the agents do not fit next to each other (never below 60 %).
+  const scale = Math.max(0.6, Math.min(1, containerW / l.width));
+  const assign = (ticketId: string, to: string) =>
+    update((p) => assignTicket(p, ticketId, to === HUMAN ? { kind: "human", id: me } : { kind: "agent", id: to }, me));
+
+  // Messages in flight: recent log messages plus open questions (agent → Team) until answered.
+  const flights = new Map<string, { from: string; to: string; kind: MsgKind; label: string }>();
+  for (const e of project.log) {
+    if (!e.from || !e.to || now - e.at > RECENT_MS) continue;
+    const kind = msgKind(project, e);
+    flights.set(`${e.from}>${e.to}`, { from: e.from, to: e.to, kind, label: `${ticketKeyIn(e.text) ?? ""} ${KIND_LABEL[kind]}`.trim() });
+  }
+  for (const q of project.questions.filter((x) => !x.answer)) {
+    const key = project.tickets.find((t) => t.id === q.ticketId)?.key ?? "";
+    flights.set(`${q.agentId}>${HUMAN}`, { from: q.agentId, to: HUMAN, kind: "question", label: `${key} Rückfrage` });
+  }
+
+  const pmAgent = project.agents.find((a) => a.id === l.pmId);
+  const reviewCount = project.tickets.filter((t) => t.status === "review").length;
   const openQuestions = project.questions.filter((q) => !q.answer).length;
-
-  const messages = project.log
-    .filter((e) => parseMessage(project, e.text) || e.kind === "antwort" || e.kind === "zuweisung")
-    .slice(-14)
-    .reverse();
 
   return (
     <div className="orch">
-      <div className="orch__canvas">
-        <svg className="orch__edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {edges.map((e, i) => {
-            const a = pos.get(e.from)!;
-            const b = pos.get(e.to)!;
-            // Two edges between the same nodes in opposite directions are drawn side by side.
-            const dx = hasReverse(e) ? (e.from < e.to ? -1.2 : 1.2) : 0;
+      <div className="orch__canvas" ref={box}>
+        <div className="orch__mode segmented" role="tablist" aria-label="Ansicht">
+          <button className={mode === "diagram" ? "is-on" : ""} onClick={() => switchMode("diagram")}>
+            <Icon name="account_tree" size={14} /> Diagramm
+          </button>
+          <button className={mode === "office" ? "is-on" : ""} onClick={() => switchMode("office")}>
+            <Icon name="business_center" size={14} /> Office
+          </button>
+        </div>
+        {mode === "office" ? (
+          <Office project={project} update={update} me={me} />
+        ) : (
+        <>
+        <div className="orch__fit" style={{ width: l.width * scale, height: l.height * scale }}>
+        <div className="orch__inner" style={{ width: l.width, height: l.height, transform: `scale(${scale})` }}>
+          <svg className="orch__svg" width={l.width} height={l.height} aria-hidden="true">
+            {[...l.tree.values()].map((r, i) => (
+              <path key={`t${i}`} d={toPath(r)} className="link" />
+            ))}
+            {[...l.arcs.values()].map((a, i) => (
+              <path key={`a${i}`} d={toPath(a.route)} className="link link--arc" />
+            ))}
+            {[...flights.values()].map((f) => {
+              const r = route(l, f.from, f.to);
+              if (!r) return null;
+              const d = toPath(r.route);
+              return (
+                <g key={`${f.from}>${f.to}`} className={`flight flight--${f.kind}`}>
+                  <path d={d} className="flight__path" />
+                  {[0, 0.6].map((delay) => (
+                    <circle key={delay} r={5} className="flight__dot">
+                      <animateMotion dur={f.kind === "question" ? "2.6s" : "1.6s"} begin={`${delay}s`} repeatCount="indefinite" path={d} />
+                    </circle>
+                  ))}
+                </g>
+              );
+            })}
+          </svg>
+
+          {[...flights.values()].map((f) => {
+            const r = route(l, f.from, f.to);
+            if (!r) return null;
             return (
-              <line
-                key={i}
-                x1={a.x + dx}
-                y1={a.y}
-                x2={b.x + dx}
-                y2={b.y}
-                className={`edge edge--${e.kind} ${e.active ? "is-active" : ""}`}
-                vectorEffect="non-scaling-stroke"
-              />
+              <span key={`l${f.from}>${f.to}`} className={`flight-label flight-label--${f.kind}`} style={{ left: r.label[0], top: r.label[1] }}>
+                {f.label}
+              </span>
             );
           })}
-        </svg>
 
-        {edges
-          .filter((e) => e.active && e.text)
-          .map((e, i) => {
-            const a = pos.get(e.from)!;
-            const b = pos.get(e.to)!;
-            return (
-              <div
-                key={i}
-                className={`edge-label edge-label--${e.kind}`}
-                style={{ left: `${(a.x + b.x) / 2}%`, top: `${(a.y + b.y) / 2}%` }}
-                title={e.text}
-              >
-                <strong>{e.label}</strong> {e.text}
-              </div>
-            );
-          })}
-
-        <div className="orch__node orch__node--human" style={{ left: `${pos.get(HUMAN)!.x}%`, top: `${pos.get(HUMAN)!.y}%` }}>
-          <div className="row">
-            <span className="role-dot orch__human-dot">
-              <Icon name="badge" size={13} />
-            </span>
-            <strong>Team</strong>
-            {openQuestions > 0 && <span className="badge badge--warn">{openQuestions} Rückfrage{openQuestions > 1 ? "n" : ""}</span>}
-          </div>
-          <span className="muted small">{me} · beantwortet Rückfragen, gibt frei</span>
+          <TeamNode
+            pos={l.pos.get(HUMAN)!}
+            me={me}
+            reviewCount={reviewCount}
+            openQuestions={openQuestions}
+            onDrop={(id) => assign(id, HUMAN)}
+          />
+          {project.agents.map((a) => (
+            <AgentNode
+              key={a.id}
+              agent={a}
+              lead={a === pmAgent}
+              project={project}
+              pos={l.pos.get(a.id)!}
+              update={update}
+              onDrop={(id) => assign(id, a.id)}
+            />
+          ))}
+        </div>
         </div>
 
-        {project.agents.map((a) => (
-          <AgentNode key={a.id} agent={a} project={project} pos={pos.get(a.id)!} />
-        ))}
-
         <ul className="orch__legend">
-          <li><i className="lg lg--delegate" /> delegiert</li>
+          <li><i className="lg lg--delegate" /> zuweisen</li>
           <li><i className="lg lg--handoff" /> Übergabe an QA</li>
-          <li><i className="lg lg--return" /> Rückgabe mit Testbericht</li>
+          <li><i className="lg lg--return" /> zurück mit Testbericht</li>
           <li><i className="lg lg--question" /> Rückfrage / Antwort</li>
+          <li><i className="lg lg--review" /> zur Freigabe</li>
         </ul>
+        </>
+        )}
       </div>
 
-      <aside className="orch__feed">
-        <h3 className="board__heading">Kommunikation</h3>
-        {messages.length === 0 && <p className="muted small">Noch keine Nachrichten zwischen Agenten.</p>}
-        <ul>
-          {messages.map((e) => {
-            const msg = parseMessage(project, e.text);
-            const from = project.agents.find((a) => a.id === msg?.from);
-            return (
-              <li key={e.id} className={`msg ${now - e.at < RECENT_MS ? "msg--new" : ""}`}>
-                <span className="msg__dot" style={{ background: from ? ROLES[from.role].color : "var(--accent)" }} />
-                <div>
-                  <div className="msg__text">{e.text}</div>
-                  <div className="muted small">{new Date(e.at).toLocaleTimeString("de-AT")}</div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </aside>
+      <Feed project={project} now={now} me={me} />
     </div>
   );
 }
 
-function AgentNode({ agent, project, pos }: { agent: Agent; project: Project; pos: Pos }) {
-  const role = ROLES[agent.role];
+function TeamNode(props: { pos: { x: number; y: number; w: number; h: number }; me: string; reviewCount: number; openQuestions: number; onDrop: (id: string) => void }) {
+  const drop = useDrop(props.onDrop);
+  const { pos } = props;
+  return (
+    <div
+      className={`orch-node orch-node--team ${drop.over ? "is-over" : ""}`}
+      style={{ left: pos.x - pos.w / 2, top: pos.y - pos.h / 2, width: pos.w, height: pos.h }}
+      {...drop.props}
+    >
+      <div className="orch-node__head">
+        <MeAvatar name={props.me} size={36} />
+        <span className="agent-name__text">
+          <strong>Team</strong>
+          <span className="agent-name__role muted">{props.me} · gibt frei</span>
+        </span>
+      </div>
+      <div className="orch-node__chips">
+        {props.openQuestions > 0 && <span className="badge badge--warn">{props.openQuestions} Rückfrage{props.openQuestions > 1 ? "n" : ""}</span>}
+        {props.reviewCount > 0 && <span className="badge">{props.reviewCount} zur Freigabe</span>}
+      </div>
+    </div>
+  );
+}
+
+function AgentNode(props: {
+  agent: Agent;
+  lead: boolean;
+  project: Project;
+  pos: { x: number; y: number; w: number; h: number };
+  update: TabProps["update"];
+  onDrop: (id: string) => void;
+}) {
+  const { agent, project, pos, update } = props;
+  const drop = useDrop(props.onDrop);
   const ticket = project.tickets.find((t) => t.id === agent.ticketId);
-  const assigned = project.tickets.filter(
-    (t) => t.assignee?.kind === "agent" && t.assignee.id === agent.id && t.status !== "done",
-  ).length;
+  const queue = project.tickets.filter(
+    (t) => t.id !== agent.ticketId && t.assignee?.kind === "agent" && t.assignee.id === agent.id && t.status !== "done" && t.status !== "review",
+  );
+  const asking = project.questions.some((q) => q.agentId === agent.id && !q.answer);
 
   return (
     <div
-      className={`orch__node agent--${agent.status} ${agent.role === "pm" ? "orch__node--lead" : ""}`}
-      style={{ left: `${pos.x}%`, top: `${pos.y}%`, borderTopColor: role.color }}
+      className={`orch-node agent--${agent.status} ${props.lead ? "orch-node--lead" : ""} ${asking ? "orch-node--asking" : ""} ${drop.over ? "is-over" : ""}`}
+      style={{ left: pos.x - pos.w / 2, top: pos.y - pos.h / 2, width: pos.w, height: pos.h }}
+      {...drop.props}
     >
-      <div className="row">
-        <span className="role-dot" style={{ background: role.color }}>
-          <Icon name={role.icon} size={13} />
-        </span>
-        <strong className="orch__name">{agent.name}</strong>
-        <StatusBadge agent={agent} />
+      <div className="orch-node__head">
+        <AgentAvatar agent={agent} size={36} />
+        <AgentName
+          agent={agent}
+          onEdit={(name, avatar) => update((p) => editAgent(p, agent.id, name, avatar))}
+        />
+        {asking && <span className="orch-node__ask" title="Wartet auf Antwort">?</span>}
       </div>
-      {agent.role === "pm" && <span className="orch__tag">Orchestrator</span>}
-      <div className="orch__task">
+      <div className="orch-node__status">
+        <StatusBadge agent={agent} />
+        {props.lead && <span className="orch__tag">Orchestrator</span>}
+      </div>
+      <div className="orch-node__task">
         {ticket ? (
           <>
-            <span className="ticket__key">{ticket.key}</span> {ticket.title}
+            <span className="ticket__key">{ticket.key}</span> {agent.step ?? ticket.title}
           </>
         ) : (
-          <span className="muted">Keine Aufgabe</span>
+          <span className="muted">Frei · Aufgabe hierher ziehen</span>
         )}
       </div>
-      {agent.step && <div className="orch__step">{agent.step}</div>}
-      <div className="muted small">{assigned} offene Ticket{assigned === 1 ? "" : "s"}</div>
+      <div className="orch-node__queue">
+        {queue.slice(0, 3).map((t) => (
+          <span key={t.id} className="queue-chip" title={`${t.key}: ${t.title}`} {...dragTicket(t.id)}>
+            {t.key}
+          </span>
+        ))}
+        {queue.length > 3 && <span className="queue-chip queue-chip--more">+{queue.length - 3}</span>}
+        {queue.length === 0 && <span className="small muted">Keine Warteschlange</span>}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Communication feed ----------
+
+function Feed({ project, now, me }: { project: Project; now: number; me: string }) {
+  const messages = project.log.filter((e) => e.from && e.to).slice(-30).reverse();
+  const who = (id: string) => project.agents.find((a) => a.id === id);
+
+  const face = (id: string) => {
+    const a = who(id);
+    return a ? <AgentAvatar agent={a} size={22} /> : <MeAvatar name={me} size={22} />;
+  };
+  const name = (id: string) => who(id)?.name ?? "Team";
+
+  return (
+    <aside className="orch__feed">
+      <h3 className="board__heading">Kommunikation</h3>
+      {messages.length === 0 && <p className="muted small">Noch keine Nachrichten zwischen Agenten.</p>}
+      <ul>
+        {messages.map((e) => {
+          const kind = msgKind(project, e);
+          const body = e.text.replace(/^.*?→ [^:]+:\s*/, "");
+          return (
+            <li key={e.id} className={`msg msg--${kind} ${now - e.at < RECENT_MS ? "msg--new" : ""}`}>
+              <div className="msg__route">
+                {face(e.from!)}
+                <span className="msg__name">{name(e.from!)}</span>
+                <span className="msg__arrow">→</span>
+                {face(e.to!)}
+                <span className="msg__name">{name(e.to!)}</span>
+              </div>
+              <div className="msg__body">
+                <span className="msg__text">{body}</span>
+                <span className="msg__time">{new Date(e.at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
+
+// ---------- Left: task pool ----------
+
+const rank = (t: Ticket) => PRIORITIES.indexOf(t.priority);
+
+export function TaskPool({ project, update, me, onOpen }: TabProps & { onOpen: (t: Ticket) => void }) {
+  // Dropping a ticket back into the pool unassigns it.
+  const drop = useDrop((id) => update((p) => moveTicket(assignTicket(p, id, undefined, me), id, "backlog")));
+  const backlog = project.tickets.filter((t) => t.status === "backlog").sort((a, b) => rank(a) - rank(b));
+  const free = backlog.filter((t) => !t.assignee);
+  const queued = backlog.filter((t) => t.assignee);
+
+  const card = (t: Ticket) => {
+    const agent = t.assignee?.kind === "agent" ? project.agents.find((a) => a.id === t.assignee!.id) : undefined;
+    return (
+      <div key={t.id} className="pool-card" {...dragTicket(t.id)} onClick={() => onOpen(t)}>
+        <div className="row">
+          <span className="ticket__key">{t.key}</span>
+          <span className="ticket__role" style={{ color: ROLES[t.role].color }}>
+            {ROLES[t.role].label}
+          </span>
+          <span className={`badge badge--xs ${t.priority === "hoch" ? "badge--danger" : t.priority === "mittel" ? "badge--warn" : ""}`}>
+            {t.priority}
+          </span>
+          {agent && <AgentAvatar agent={agent} size={18} className="pool-card__who" />}
+        </div>
+        <div className="pool-card__title">{t.title || "Ohne Titel"}</div>
+      </div>
+    );
+  };
+
+  return (
+    <div className={`pool ${drop.over ? "is-over" : ""}`} {...drop.props}>
+      <h3 className="board__heading">Aufgaben-Pool</h3>
+      <p className="small muted pool__hint">
+        <Icon name="ads_click" size={13} /> Auf einen Agenten ziehen, um zuzuweisen. Zurückziehen hebt die Zuweisung auf.
+      </p>
+      <h4 className="pool__group">Nicht zugewiesen · {free.length}</h4>
+      {free.length === 0 && <p className="small muted">Alles verteilt.</p>}
+      {free.map(card)}
+      <h4 className="pool__group">Zugewiesen, wartet · {queued.length}</h4>
+      {queued.map(card)}
     </div>
   );
 }

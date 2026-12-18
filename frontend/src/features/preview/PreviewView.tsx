@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import type { PeerInfo, View } from "../../../../shared/protocol";
+import { useRef, useState, type CSSProperties } from "react";
+import { MeAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
 import { ROLES } from "../../lib/roles";
 import { logEntry } from "../../lib/store";
@@ -146,16 +146,68 @@ export function PreviewView({ project, update, me }: TabProps) {
   const feed = [...project.log].sort((a, b) => b.at - a.at).slice(0, 3);
 
   return (
-    <div className={`preview preview--${view}`}>
-      <header className="pv-bar">
-        <div className="seg" role="tablist" aria-label="Ansicht">
-          <button className={view === "frontend" ? "seg--on" : ""} onClick={() => switchView("frontend")}>
-            <Icon name="draw_abstract" size={15} />
-            Frontend
-          </button>
-          <button className={view === "backend" ? "seg--on" : ""} onClick={() => switchView("backend")}>
-            <Icon name="flowchart" size={15} />
-            Backend
+    <div className="preview">
+      <CursorLayer peers={peers} bindCursor={bindCursor} />
+
+      <div className="pv-toolbar card">
+        <div className="pv-presence">
+          <ul className="avatars">
+            {humans.length === 0 ? (
+              <li className="preview__me" title={me}>
+                <MeAvatar name={me} size={30} />
+              </li>
+            ) : (
+              humans.map((p) => (
+                <li key={p.id} className="avatar" style={{ background: p.color }} title={p.id === self?.id ? `${p.name} (du)` : p.name}>
+                  {initials(p.name)}
+                </li>
+              ))
+            )}
+          </ul>
+          <span className={`status status--${status}`}>
+            <span className="status__dot" />
+            {STATUS_TEXT[status]}
+            {status === "online" && ` · ${humans.length} im Raum`}
+          </span>
+        </div>
+
+        <div className="pv-agents">
+          {project.agents.map((a) => (
+            <span
+              key={a.id}
+              className={`pv-agent pv-agent--${a.status}`}
+              style={{ "--role": ROLES[a.role].color } as CSSProperties}
+              title={a.files.join(", ")}
+            >
+              <span className="role-dot" style={{ background: ROLES[a.role].color }}>
+                <Icon name={ROLES[a.role].icon} size={14} />
+              </span>
+              <span className="pv-agent__text">
+                <b>{a.name}</b>
+                <span>{a.step ?? AGENT_STATUS[a.status]}</span>
+              </span>
+            </span>
+          ))}
+        </div>
+
+        <div className="pv-controls">
+          <div className="seg">
+            <button className={device === "desktop" ? "seg--on" : ""} onClick={() => setDevice("desktop")}>
+              Desktop
+            </button>
+            <button className={device === "mobile" ? "seg--on" : ""} onClick={() => setDevice("mobile")}>
+              Mobil
+            </button>
+          </div>
+          <button
+            className={`btn btn--sm ${pointMode ? "btn--primary" : ""}`}
+            onClick={() => {
+              setPointMode((v) => !v);
+              setSelected(null);
+            }}
+          >
+            <Icon name="ads_click" size={16} />
+            Point &amp; Speak
           </button>
         </div>
         <span className="pv-bar__path">

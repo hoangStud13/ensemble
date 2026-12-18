@@ -1,0 +1,95 @@
+.ofc-furniture {
+  display: block;
+  image-rendering: pixelated;
+  overflow: visible;
+}
+
+/* monitor: code scrolls one line at a time, glow flickers */
+.ofc-scroll {
+  animation: ofc-scroll 4s steps(10) infinite;
+}
+@keyframes ofc-scroll {
+  to {
+    transform: translateY(-10px);
+  }
+}
+.ofc-flicker {
+  animation: ofc-flicker 3.2s steps(1) infinite;
+}
+@keyframes ofc-flicker {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  47% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.12;
+  }
+  53% {
+    opacity: 0.22;
+  }
+}
+
+/* coffee steam rises and fades */
+.ofc-steam {
+  animation: ofc-steam 2.4s steps(6) infinite;
+}
+@keyframes ofc-steam {
+  0% {
+    transform: translateY(1px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-2px);
+    opacity: 0;
+  }
+}
+
+/* printer status led */
+.ofc-led {
+  animation: ofc-led 1.6s steps(1) infinite;
+}
+@keyframes ofc-led {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* water cooler bubble */
+.ofc-bubble {
+  animation: ofc-bubble 3s steps(4) infinite;
+}
+@keyframes ofc-bubble {
+  0% {
+    transform: translateY(1px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
+}
+
+/* clock: second hand ticks */
+.ofc-tick {
+  animation: ofc-tick 2s steps(1) infinite;
+}
+@keyframes ofc-tick {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ofc-anim {
+    animation: none !important;
+  }
+}

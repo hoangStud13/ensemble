@@ -117,9 +117,10 @@
 }
 
 .np-connector {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 6px 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -145,19 +146,9 @@
   background: #f3fbf6;
 }
 
-.np-connector__icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background: var(--surface-2);
-}
-
-.np-connector--on .np-connector__icon {
-  background: var(--ok);
-  color: #fff;
+.np-connector--on .brand-tile {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px rgb(48 164 108 / 0.15);
 }
 
 .np-connector__text {
@@ -165,6 +156,12 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+
+/* status badge sits under the name, aligned with the text */
+.np-connector > .badge {
+  grid-column: 2;
+  justify-self: start;
 }
 
 /* Upload and notes */
@@ -272,7 +269,6 @@
   gap: 8px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-top: 3px solid;
   border-radius: 10px;
 }
 
@@ -425,4 +421,11 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Team: name and avatar per agent */
+.np-crew {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 10px;
 }

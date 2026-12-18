@@ -1,0 +1,137 @@
+.ap {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.ap__stage {
+  display: grid;
+  place-items: end center;
+  flex-shrink: 0;
+  width: 92px;
+  height: 110px;
+  padding: 0 0 8px;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+
+.ap__stage:hover {
+  transform: translateY(-2px);
+}
+
+.ap__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ap__name {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ap__name:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.ap__role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ap__role i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Avatar dialog: large preview left, fixed catalog right */
+.overlay__card.ad {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  width: min(860px, calc(100% - 32px));
+  max-height: calc(100vh - 64px);
+  text-align: left;
+}
+
+.ad__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ad__stage {
+  display: grid;
+  place-items: end center;
+  height: 210px;
+  padding-bottom: 14px;
+  border-radius: 14px;
+}
+
+.ad__main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.ad__main h2 {
+  margin: 0;
+}
+
+.ad__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 58px);
+  grid-auto-rows: 58px;
+  justify-content: start;
+  gap: 8px;
+  padding: 2px;
+  overflow-y: auto;
+  max-height: 420px;
+}
+
+.ad__option {
+  display: grid;
+  place-items: end center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+
+.ad__option:hover {
+  transform: translateY(-2px);
+}
+
+.ad__option.is-on {
+  border-color: var(--accent);
+}
+
+.ad__actions {
+  justify-content: flex-end;
+  margin-top: auto;
+}
