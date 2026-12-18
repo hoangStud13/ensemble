@@ -75,8 +75,8 @@ Der Server nimmt die Zugangsdaten aus der Instanzrolle, im Repo oder in den Vari
 | `S3_PREFIX` | nein | Ordner im Bucket, damit ein Bucket mehrere Umgebungen fasst |
 | `XAI_API_KEY` | für echte Agenten | Grok API (xAI) |
 | `XAI_MODEL` | nein | Modellname für Grok |
-| `ANTHROPIC_API_KEY` | nein | Claude als zweite Option |
-| `AI_PROVIDER` | nein | Welcher Anbieter genutzt wird (`grok`, `claude`; ohne Key läuft der Demo-Lauf ohne KI) |
+| `ANTHROPIC_API_KEY` | nein | Claude: springt ein, wenn Grok ausfällt; ohne `XAI_API_KEY` der einzige Anbieter |
+| `AI_PROVIDER` | nein | Erzwingt einen Anbieter ohne Ersatz: `grok`, `claude` oder `none` (Demo-Lauf ohne KI) |
 | `DATA_DIR` | nein | Nur ohne S3, Standard `data` |
 | `AGENTS_DIR` | nein | Rollen-Definitionen, Standard `agents` (liegt im Bundle neben `server.js`) |
 

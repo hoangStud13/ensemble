@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { GrokClient, GrokError, createAiClient, describeAiError } from "../src/build/ai.js";
+import { AgentError, FallbackClient, GrokClient, GrokError, createAiClient, describeAiError } from "../src/build/ai.js";
 
 const realFetch = globalThis.fetch;
 const ENV_KEYS = ["XAI_API_KEY", "XAI_MODEL", "XAI_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AI_PROVIDER", "AI_MODEL"];
@@ -195,7 +195,9 @@ describe("createAiClient", () => {
   it("prefers Grok when both are set; AI_PROVIDER overrides", () => {
     process.env.XAI_API_KEY = "k";
     process.env.ANTHROPIC_API_KEY = "a";
-    assert.match(createAiClient()!.label, /^Grok/);
+    assert.equal(createAiClient()!.label, "Grok (grok-4.7), Ersatz: Claude (claude-opus-5-5)");
+    process.env.AI_PROVIDER = "grok";
+    assert.equal(createAiClient()!.label, "Grok (grok-4.7)");
     process.env.AI_PROVIDER = "claude";
     assert.match(createAiClient()!.label, /^Claude/);
     process.env.AI_PROVIDER = "none";
@@ -203,5 +205,39 @@ describe("createAiClient", () => {
     process.env.AI_PROVIDER = "grok";
     delete process.env.XAI_API_KEY;
     assert.equal(createAiClient(), null);
+  });
+});
+
+describe("FallbackClient", () => {
+  const client = (label: string, run: () => string) => {
+    const calls: ({ model?: string } | undefined)[] = [];
+    return { calls, label, complete: async (_s: string, _u: string, opts?: { model?: string }) => (calls.push(opts), run()) };
+  };
+  const failing = (label: string, message: string) =>
+    client(label, () => {
+      throw new AgentError(message);
+    });
+
+  it("uses the primary while it works", async () => {
+    const a = client("A", () => "from a");
+    const b = client("B", () => "from b");
+    assert.equal(await new FallbackClient(a, b).complete("s", "u", { model: "m" }), "from a");
+    assert.equal(b.calls.length, 0);
+  });
+
+  it("runs the turn on the second endpoint when the first fails, without the role model", async () => {
+    const a = failing("A", "Schlüssel ungültig.");
+    const b = client("B", () => "from b");
+    assert.equal(await new FallbackClient(a, b).complete("s", "u", { model: "grok-x" }), "from b");
+    assert.deepEqual(b.calls, [undefined]);
+  });
+
+  it("names both causes when both fail", async () => {
+    const both = new FallbackClient(failing("A", "Schlüssel ungültig."), failing("B", "Rate Limit."));
+    await assert.rejects(both.complete("s", "u"), (err: unknown) => {
+      assert.ok(err instanceof AgentError);
+      assert.match(err.message, /A: Schlüssel ungültig\. B: Rate Limit\./);
+      return true;
+    });
   });
 });

@@ -26,8 +26,8 @@ Ohne `XAI_API_KEY`/`ANTHROPIC_API_KEY` läuft der Demo-Lauf ohne echte KI. Proje
 | `S3_PREFIX` | backend | leer (Ordner im Bucket) |
 | `AWS_REGION` | backend | `eu-north-1` |
 | `XAI_API_KEY`, `XAI_MODEL` | backend | Grok API (xAI) |
-| `ANTHROPIC_API_KEY` | backend | Claude als zweite Option |
-| `AI_PROVIDER` | backend | Auswahl des Anbieters |
+| `ANTHROPIC_API_KEY` | backend | Claude: springt ein, wenn Grok ausfällt; ohne `XAI_API_KEY` der einzige Anbieter |
+| `AI_PROVIDER` | backend | Erzwingt einen Anbieter ohne Ersatz: `grok`, `claude` oder `none` |
 
 Vorlagen: `backend/.env.example`, `frontend/.env.example`. Keys nur über Umgebungsvariablen, nie ins Repo.
 

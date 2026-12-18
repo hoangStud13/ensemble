@@ -267,6 +267,37 @@ export class GrokClient implements AiClient {
 }
 
 /**
+ * Tries the primary endpoint and, when it fails for any reason (bad key, outage, rate limit,
+ * timeout), runs the same turn on the second one, so a run does not die with one provider.
+ */
+export class FallbackClient implements AiClient {
+  readonly label: string;
+
+  constructor(
+    private readonly primary: AiClient,
+    private readonly fallback: AiClient,
+  ) {
+    this.label = `${primary.label}, Ersatz: ${fallback.label}`;
+  }
+
+  async complete(system: string, user: string, opts?: AiCallOptions): Promise<string> {
+    try {
+      return await this.primary.complete(system, user, opts);
+    } catch (first) {
+      console.warn(`${this.primary.label} failed, using ${this.fallback.label}:`, describeAiError(first) ?? first);
+      try {
+        // The model override of a role names a model of the primary endpoint, so it is not passed on.
+        return await this.fallback.complete(system, user);
+      } catch (second) {
+        console.error(`${this.fallback.label} failed as well:`, second);
+        const why = (err: unknown) => describeAiError(err) ?? "interner Fehler";
+        throw new AgentError(`Beide KI-Endpunkte sind ausgefallen. ${this.primary.label}: ${why(first)} ${this.fallback.label}: ${why(second)}`);
+      }
+    }
+  }
+}
+
+/**
  * Picks the endpoint. AI_PROVIDER=grok|claude|none forces it; otherwise XAI_API_KEY wins (project target),
  * then Anthropic credentials. Null means no endpoint: the runner plays its built-in demo run.
  */
@@ -279,11 +310,14 @@ export function createAiClient(): AiClient | null {
 
   if (provider === "grok") {
     if (!env.XAI_API_KEY) return null;
-    return new GrokClient({
+    const grok = new GrokClient({
       apiKey: env.XAI_API_KEY,
       model: env.XAI_MODEL || "grok-4.7",
       baseUrl: env.XAI_BASE_URL || "https://api.x.ai/v1",
     });
+    // With Anthropic credentials next to the Grok key, Claude takes over when Grok fails.
+    // AI_PROVIDER=grok means Grok only.
+    return hasClaude && forced !== "grok" ? new FallbackClient(grok, new ClaudeClient(env.AI_MODEL ?? "claude-opus-5-5")) : grok;
   }
   if (provider === "claude") {
     if (!hasClaude) return null;
