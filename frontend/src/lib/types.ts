@@ -88,6 +88,15 @@ export interface CustomerMessage {
   draft?: string;
   impact?: string;
   sentAt?: number;
+  review?: { by: string; at: number };
+}
+
+export interface CustomerContact {
+  id: string;
+  name: string;
+  role: string;
+  task?: string;
+  phone?: string;
 }
 
 export interface Project {
@@ -104,6 +113,7 @@ export interface Project {
   questions: Question[];
   log: LogEntry[];
   customer: CustomerMessage[];
+  customerContacts?: CustomerContact[];
 }
 
 export interface User {

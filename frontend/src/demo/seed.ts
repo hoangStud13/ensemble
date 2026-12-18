@@ -4,6 +4,7 @@ import angebot from "./bistro-wien/angebot.md?raw";
 import kickoff from "./bistro-wien/meeting-kickoff.md?raw";
 import { buildAgents, planTickets, uid } from "../lib/plan";
 import type { Project } from "../lib/types";
+import { demoMessages } from "./customer";
 
 export function demoProject(): Project {
   const now = Date.now();
@@ -70,16 +71,6 @@ export function demoProject(): Project {
       { id: uid(), at: now - 1000 * 60 * 90, who: "PM-Agent", text: "Hat 7 Tickets aus dem Second Brain geplant", kind: "agent" },
       { id: uid(), at: now - 1000 * 60 * 40, who: "Backend-Agent", text: "Datenmodell fertig, an QA übergeben", kind: "agent" },
     ],
-    customer: [
-      {
-        id: uid(),
-        from: "Frau Huber",
-        at: now - 1000 * 60 * 25,
-        text: "Können Gäste bei der Reservierung auch gleich ein Menü vorbestellen? Wäre super für Weihnachtsfeiern.",
-        draft:
-          "Liebe Frau Huber,\n\ndanke für die Idee! Eine Menü-Vorbestellung ist im aktuellen Angebot nicht enthalten. Wir schätzen den Aufwand auf 2 PT (1.800 € netto) und können sie nach dem Go-live umsetzen.\n\nViele Grüße\nIhr Ensemble-Team",
-        impact: "Nicht im Angebot v1 · +2 PT · +1.800 € · betrifft Widget und Admin-Ansicht",
-      },
-    ],
+    customer: demoMessages(),
   };
 }

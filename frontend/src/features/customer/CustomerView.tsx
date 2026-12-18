@@ -1,190 +1,139 @@
-import { useState } from "react";
-import { Icon } from "../../components/Icon";
-import { ROLES } from "../../lib/roles";
-import { uid } from "../../lib/plan";
-import { logEntry } from "../../lib/store";
-import type { CustomerMessage } from "../../lib/types";
+import { useRef, useState } from "react";
 import type { TabProps } from "../../pages/WorkspacePage";
-import { Markdown } from "../brain/markdown";
+import type { Offer } from "../../demo/customer";
+import { CustomerProfile } from "./CustomerProfile";
+import { DecisionDetail, OfferDetail, Sources, Tag } from "./Details";
+import { Glyph } from "./Glyph";
+import { customerData, dateLabel, euro, total, type CustomerDecision } from "./model";
 import "./customer.css";
 
-const time = (at: number) => new Date(at).toLocaleString("de-AT", { dateStyle: "short", timeStyle: "short" });
+type Page = { kind: "decision" | "offer"; id: string };
 
-/** Mocked PM agent: compares the wish with the offer and drafts a reply. */
-function pmDraft(msg: CustomerMessage, offerTitle?: string) {
-  const against = offerTitle ?? "dem Angebot";
-  return {
-    impact: `Prüft gegen ${against} · Wunsch vermutlich nicht enthalten · Aufwand und Kosten vor Versand schätzen`,
-    draft: `Guten Tag ${msg.from},\n\nvielen Dank für Ihre Nachricht. Wir haben Ihren Wunsch mit ${against} abgeglichen. Er ist dort nicht enthalten; wir melden uns mit einer Aufwandsschätzung und den Mehrkosten, bevor wir etwas umsetzen.\n\nViele Grüße\nIhr Ensemble-Team`,
-  };
+function DecisionRow({ item, timeline, extra, open }: {
+  item: CustomerDecision; timeline: boolean; extra?: Offer; open: () => void;
+}) {
+  const count = item.messages.length;
+  const amount = extra && total(extra);
+  const review = item.request?.review;
+  const status = <Tag kind={item.closed ? "okay" : "waiting"}>{item.closed ? "Beschlossen" : "Offen"}</Tag>;
+  const title = <span className="label">{item.title}</span>;
+  return (
+    <button className={timeline ? "moment" : "item"} onClick={open}>
+      {timeline && <>
+        <time className="when" dateTime={item.date}>
+          <b>{dateLabel(item.date)}</b><small>{item.date.slice(0,4)}</small>
+        </time>
+        <span className="axis" aria-hidden="true">
+          <span className={item.closed ? "point" : "point wait"}><Glyph name={item.closed ? "check" : "clock"} /></span>
+        </span>
+      </>}
+      <span className={timeline ? "eventbody" : "itemrow"}>
+        <span className="decision">
+          {timeline ? <span className="eventheading">{title}{status}</span> : title}
+          {timeline && <span className="outcome">{item.summary}</span>}
+          <span className="meta">
+            <Sources messages={item.messages} />
+            {count} {count === 1 ? "Nachricht" : "Nachrichten"}
+            {!timeline && <time dateTime={item.date}>{dateLabel(item.date)}</time>}
+          </span>
+          {item.draft && !item.request?.sentAt && <span className="reviewline">
+            <Glyph name={review ? "check" : "spark"} />
+            {review ? "Entwurf geprüft" : "Entwurf prüfen"}{amount != null && ` · +${euro(amount)} netto`}
+          </span>}
+        </span>
+        {!timeline && <>{status}<span className="go"><Glyph name="right" /></span></>}
+      </span>
+      {timeline && <span className="go"><Glyph name="right" /></span>}
+    </button>
+  );
 }
 
-export function CustomerView({ project, update, me }: TabProps) {
-  const [checked, setChecked] = useState<Record<string, boolean>>({});
-  const [from, setFrom] = useState("");
-  const [text, setText] = useState("");
-  const [thinking, setThinking] = useState<string[]>([]);
+function OfferRow({ offer, open }: { offer: Offer; open: () => void }) {
+  const amount = total(offer);
+  return (
+    <button className="item" onClick={open}>
+      <span className="itemrow">
+        <span className="quote">
+          <span className="papericon"><Glyph name="file" /></span>
+          <span>
+            <span className="label">{offer.title}</span>
+            <span className="meta">{offer.name}
+              {offer.accepted !== undefined && <Tag kind={offer.accepted ? "okay" : "estimate"}>
+                {offer.accepted ? "Angenommen" : "Entwurf"}
+              </Tag>}
+            </span>
+          </span>
+        </span>
+        <span className="price">{amount != null && <>{euro(amount)} <small>netto</small></>}</span>
+        <span className="go"><Glyph name="right" /></span>
+      </span>
+    </button>
+  );
+}
 
-  const offer = project.brain.find((d) => d.title.startsWith("Angebot"));
-  const messages = [...project.customer].sort((a, b) => b.at - a.at);
-  const pm = project.agents.find((a) => a.role === "pm");
+function CustomerPage({project, update, me}: TabProps) {
+  const [timeline, setTimeline] = useState(false);
+  const [page, setPage] = useState<Page | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const { decisions, offers } = customerData(project);
+  const decision = page?.kind === "decision" && decisions.find((d) => d.id === page.id);
+  const offer = page?.kind === "offer" && offers.find((q) => q.id === page.id);
 
-  function setDraft(id: string, draft: string) {
-    update((p) => ({ ...p, customer: p.customer.map((m) => (m.id === id ? { ...m, draft } : m)) }));
+  function navigate(next: Page | null) {
+    setPage(next);
+    requestAnimationFrame(() => {
+      const node = panel.current;
+      if (!node) return;
+      node.focus({preventScroll:true});
+      const top = node.closest(".workspace")?.getBoundingClientRect().top ?? 0;
+      if (node.getBoundingClientRect().top < top) node.scrollIntoView({block:"start"});
+    });
   }
-
-  function send(msg: CustomerMessage) {
-    if (!checked[msg.id]) return;
-    update((p) => ({
-      ...p,
-      customer: p.customer.map((m) => (m.id === msg.id ? { ...m, sentAt: Date.now() } : m)),
-      log: [...p.log, logEntry(me, `hat Antwort an ${msg.from} gesendet (Umfang und Kosten geprüft)`, "kunde")],
-    }));
-  }
-
-  function addMessage() {
-    if (!from.trim() || !text.trim()) return;
-    const msg: CustomerMessage = { id: uid(), from: from.trim(), at: Date.now(), text: text.trim() };
-    update((p) => ({ ...p, customer: [...p.customer, msg] }));
-    setFrom("");
-    setText("");
-    setThinking((t) => [...t, msg.id]);
-    window.setTimeout(() => {
-      const { impact, draft } = pmDraft(msg, offer?.title);
-      update((p) => ({
-        ...p,
-        customer: p.customer.map((m) => (m.id === msg.id ? { ...m, impact, draft } : m)),
-        log: [...p.log, logEntry(pm?.name ?? "PM-Agent", `hat Antwortentwurf an ${msg.from} vorbereitet`, "agent")],
-      }));
-      setThinking((t) => t.filter((id) => id !== msg.id));
-    }, 1500);
-  }
+  const openDecision = (id: string) => navigate({kind:"decision", id});
+  const openOffer = (id: string) => navigate({kind:"offer", id});
+  const list = (timeline ? [...decisions].reverse() : decisions).map((d) => {
+    const row = <DecisionRow key={d.id} item={d} timeline={timeline}
+      extra={offers.find((q) => q.id === d.extra)} open={() => openDecision(d.id)} />;
+    return timeline ? <li key={d.id}>{row}</li> : row;
+  });
 
   return (
     <div className="customer">
-      <section className="customer__feed">
-        <header className="customer__header">
-          <div>
-            <h2>Kundenkommunikation</h2>
-            <p className="small muted">Der PM-Agent entwirft Antworten. Versendet wird erst, wenn ein Mensch Umfang und Kosten geprüft hat.</p>
-          </div>
-        </header>
-
-        {messages.length === 0 && <p className="muted">Noch keine Kundennachrichten.</p>}
-
-        {messages.map((m) => (
-          <article key={m.id} className="card customer__msg">
-            <header className="customer__msg-head">
-              <span className="customer__avatar">{m.from.slice(0, 1).toUpperCase()}</span>
-              <div>
-                <strong>{m.from}</strong>
-                <div className="small muted">{time(m.at)}</div>
+      <div className="split">
+        <CustomerProfile project={project} update={update} />
+        <div className="customer-panels" ref={panel} tabIndex={-1}>
+          {decision || offer ? (
+            <section className="surface detail">
+              <button className="back" onClick={() => navigate(null)}>
+                <Glyph name="back" />{timeline ? "Zum Zeitstrahl" : "Zur Übersicht"}
+              </button>
+              {decision && <DecisionDetail key={decision.id} item={decision} offers={offers}
+                openOffer={openOffer} update={update} me={me} />}
+              {offer && <OfferDetail offer={offer} decisions={decisions} openDecision={openDecision} />}
+            </section>
+          ) : <>
+            <section className="surface block">
+              <div className="sectiontitle">
+                <h2>Entscheidungen</h2><span className="total">{decisions.length}</span>
+                {list.length > 0 && <button className="outline viewtoggle" onClick={() => setTimeline(!timeline)}>
+                  <Glyph name={timeline ? "list" : "timeline"} />{timeline ? "Liste" : "Zeitstrahl"}
+                </button>}
               </div>
-              {m.sentAt ? (
-                <span className="badge badge--ok">
-                  <Icon name="check_circle" size={12} /> Gesendet {time(m.sentAt)}
-                </span>
-              ) : m.draft ? (
-                <span className="badge badge--warn">Entwurf wartet auf Prüfung</span>
-              ) : null}
-            </header>
-            <p className="customer__text">{m.text}</p>
-
-            {thinking.includes(m.id) && (
-              <div className="customer__thinking small">
-                <span className="role-dot" style={{ background: ROLES.pm.color }}>
-                  <Icon name={ROLES.pm.icon} size={13} />
-                </span>
-                PM-Agent prüft gegen {offer?.title ?? "das Angebot"} …
-              </div>
-            )}
-
-            {m.draft !== undefined && (
-              <div className="customer__reply">
-                {m.impact && (
-                  <div className="customer__impact">
-                    <Icon name="finance" size={16} />
-                    <div>
-                      <strong className="small">Impact-Check{offer ? ` · gegen ${offer.title}` : ""}</strong>
-                      <div>{m.impact}</div>
-                    </div>
-                  </div>
-                )}
-
-                <label className="field small">
-                  <span className="row">
-                    <span className="role-dot" style={{ background: ROLES.pm.color }}>
-                      <Icon name={ROLES.pm.icon} size={13} />
-                    </span>
-                    Antwortentwurf des PM-Agenten
-                  </span>
-                  <textarea
-                    className="customer__draft"
-                    value={m.draft}
-                    readOnly={!!m.sentAt}
-                    onChange={(e) => setDraft(m.id, e.target.value)}
-                  />
-                </label>
-
-                {!m.sentAt && (
-                  <div className="customer__actions">
-                    <label className="customer__check">
-                      <input
-                        type="checkbox"
-                        checked={!!checked[m.id]}
-                        onChange={(e) => setChecked((c) => ({ ...c, [m.id]: e.target.checked }))}
-                      />
-                      Umfang und Kosten geprüft
-                    </label>
-                    <button
-                      className="btn btn--ok"
-                      disabled={!checked[m.id] || !m.draft?.trim()}
-                      title={checked[m.id] ? undefined : "Erst Umfang und Kosten prüfen"}
-                      onClick={() => send(m)}
-                    >
-                      <Icon name="attach_email" size={16} /> Senden
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </article>
-        ))}
-      </section>
-
-      <aside className="customer__side">
-        <div className="card">
-          <h3 className="customer__side-title">
-            <Icon name="drafts" size={16} /> Neue Kundennachricht erfassen
-          </h3>
-          <div className="customer__form">
-            <label className="field small">
-              Von
-              <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="z. B. Frau Huber" />
-            </label>
-            <label className="field small">
-              Nachricht
-              <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="E-Mail oder Nachricht hier einfügen …" />
-            </label>
-            <button className="btn btn--primary" disabled={!from.trim() || !text.trim()} onClick={addMessage}>
-              Erfassen und PM-Agent prüfen lassen
-            </button>
-          </div>
+              {!list.length ? <p className="empty">Noch keine Entscheidungen. Beantwortete Rückfragen vom Board erscheinen hier.</p>
+                : timeline ? <ol className="chronology" aria-label="Entscheidungen in zeitlicher Reihenfolge">{list}</ol> : list}
+            </section>
+            <section className="surface block">
+              <div className="sectiontitle"><h2>Angebote</h2><span className="total">{offers.length}</span></div>
+              {offers.map((q) => <OfferRow key={q.id} offer={q} open={() => openOffer(q.id)} />)}
+              {!offers.length && <p className="empty">Noch kein Angebot. Lade ein Angebot im Second Brain hoch.</p>}
+            </section>
+          </>}
         </div>
-
-        <div className="card">
-          <h3 className="customer__side-title">
-            <Icon name="business_center" size={16} /> {offer?.title ?? "Angebot"}
-          </h3>
-          {offer ? (
-            <div className="customer__offer">
-              <Markdown source={offer.content} />
-            </div>
-          ) : (
-            <p className="small muted">Kein Angebot im Second Brain. Lade es unter „Second Brain“ hoch.</p>
-          )}
-        </div>
-      </aside>
+      </div>
     </div>
   );
+}
+
+export function CustomerView(props: TabProps) {
+  return <CustomerPage key={props.project.id} {...props} />;
 }

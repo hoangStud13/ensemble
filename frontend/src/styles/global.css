@@ -107,6 +107,9 @@ a {
 }
 
 .topbar__project {
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding-left: 16px;
   border-left: 1px solid var(--border);
   font-weight: 600;
@@ -162,6 +165,44 @@ a {
   font-weight: 700;
   line-height: 18px;
   text-align: center;
+}
+
+/* Keep the workspace tabs reachable on narrow screens. */
+@media (max-width: 960px) {
+  .topbar:has(.tabs) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    height: auto;
+    padding: 10px 12px 6px;
+  }
+
+  .topbar__middle:has(.tabs) {
+    display: contents;
+  }
+
+  .topbar__project {
+    max-width: none;
+    padding-left: 12px;
+  }
+
+  .topbar .tabs {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar .tab {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 9px 5px;
+    gap: 3px;
+    font-size: 12px;
+  }
+
+  .topbar .tab svg {
+    display: none;
+  }
 }
 
 .workspace {
