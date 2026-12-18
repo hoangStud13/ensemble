@@ -272,7 +272,8 @@ function TicketCard({ ticket: t, onOpen }: { ticket: BuildTask; onOpen: () => vo
       )}
       {t.report && (
         <div className="ticket__report">
-          <Icon name="bug_report" size={12} /> {t.report}
+          <b>QA-Bericht</b>
+          {t.report}
         </div>
       )}
       <div className="row ticket__foot">
