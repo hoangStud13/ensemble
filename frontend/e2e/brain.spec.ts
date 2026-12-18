@@ -1,7 +1,7 @@
 // Second Brain: graph, document, wiki/ontology, search, notes and MCP sources, in both languages and themes,
 // zoom, language-stable sizes, and a project created through the wizard that gets the same Second Brain as the demo.
 import { expect, test, type Page } from "@playwright/test";
-import { LANGS, THEMES, audit, expectClean, germanSuspects, languageSizeChanges, start, type Lang, type Theme } from "./helpers";
+import { LANGS, THEMES, audit, expectClean, expectCleanWithOverlay, germanSuspects, languageSizeChanges, start, type Lang, type Theme } from "./helpers";
 
 const ROUTE = "/p/bistro-wien/brain";
 const CONFIGS: { lang: Lang; theme: Theme; width: number; height: number }[] = [
@@ -40,6 +40,7 @@ async function expectCleanModal(page: Page, lang: Lang, errors: string[]) {
 
 /** Wait until the graph layout no longer moves. */
 async function settledGraph(page: Page) {
+  await mode(page, "Graph").click();
   await expect(page.locator(".graph__object").first()).toBeVisible();
   let last = "";
   for (let i = 0; i < 20; i++) {
@@ -62,6 +63,29 @@ for (const { lang, theme, width, height } of CONFIGS)
     test.use({ viewport: { width, height } });
     const tag = `${lang}-${theme}-${width}`;
 
+    test("overview links rules to evidence and keeps unresolved questions separate", async ({ page }) => {
+      const errors = await open(page, lang, theme);
+      const overview = page.locator(".brief");
+      await expect(overview.locator("tbody tr")).toHaveCount(3);
+      await expect(overview).toContainText("Kinder mitgezählt");
+      const openItems = overview.locator("section").last();
+      await expect(openItems.locator("article")).toHaveCount(2);
+      await expect(openItems).toContainText(/1[.,]800/);
+      await expect(openItems.locator("button", {hasText:"Angebot v1"})).toBeVisible();
+      await expectClean(page, lang, errors);
+      await shot(page, `overview-${tag}`);
+      expect(await languageSizeChanges(page)).toEqual([]);
+      expect(await languageSizeChanges(page)).toEqual([]);
+      await overview.locator(".brief__source", {hasText:"Kickoff-Meeting"}).first().click();
+      await expect(page.locator(".brain__doc-view")).toContainText("Große Gruppen");
+      await mode(page, "Überblick").click();
+      await overview.locator("summary").first().click();
+      await overview.locator("details button").first().click();
+      await expect(overview.locator("details")).toHaveCount(0);
+      await expect(overview.locator("strong", {hasText:"Ja, alle Gäste zählen"})).toBeVisible();
+      await expectClean(page, lang, errors);
+    });
+
     test("graph mode, clicking a node opens the note", async ({ page }) => {
       const errors = await open(page, lang, theme);
       await settledGraph(page);
@@ -72,7 +96,7 @@ for (const { lang, theme, width, height } of CONFIGS)
       // object type filter menu
       await page.locator(".graph__filter summary").click();
       await expect(page.locator(".graph__menu")).toBeVisible();
-      await expectClean(page, lang, errors);
+      await expectCleanWithOverlay(page, lang, errors, ".graph__menu");
       await shot(page, `graph-filter-${tag}`);
       await page.locator(".graph__filter summary").click();
 

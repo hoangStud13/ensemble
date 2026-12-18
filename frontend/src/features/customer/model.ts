@@ -1,5 +1,6 @@
 import { bistro, type Decision, type Offer } from "../../demo/customer";
 import originalOffer from "../../demo/bistro-wien/angebot.md?raw";
+import { getLang, translate, type Lang } from "../../lib/i18n";
 import type { CustomerMessage, Project } from "../../lib/types";
 
 export interface CustomerDecision extends Decision {
@@ -7,12 +8,22 @@ export interface CustomerDecision extends Decision {
   offerId?: string;
 }
 
-export const euro = (value: number) => value.toLocaleString("de-DE") + " €";
+const locale = (lang: Lang) => (lang === "en" ? "en-GB" : "de-AT");
+export const euro = (value: number, lang = getLang()) => value.toLocaleString(lang === "en" ? "en-GB" : "de-DE") + " €";
 export const total = (offer: Offer) => offer.lines?.reduce((sum, item) => sum + item.amount, 0);
-export const stamp = (at: number) => new Date(at).toLocaleString("de-AT", {dateStyle:"short", timeStyle:"short"});
-export const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("de-DE", {
+export const stamp = (at: number, lang = getLang()) => new Date(at).toLocaleString(locale(lang), {dateStyle:"short", timeStyle:"short"});
+export const dateLabel = (iso: string, lang = getLang()) => new Date(iso).toLocaleDateString(lang === "en" ? "en-GB" : "de-DE", {
   day: "numeric", month: "short", timeZone: "UTC",
 });
+
+/** Mocked PM agent: compares a new customer wish with the offer and drafts a reply for a human to check. */
+export function pmDraft(message: CustomerMessage, offerTitle?: string) {
+  const offer = offerTitle ?? translate("dem Angebot");
+  return {
+    impact: translate("Bitte mit {offer} abgleichen und mögliche Mehrkosten vor dem Versand prüfen.", {offer}),
+    draft: translate("Hallo {name}, danke für deine Nachricht. Wir prüfen, ob der Wunsch im Angebot enthalten ist, und stimmen mögliche Mehrkosten vor der Umsetzung mit dir ab.", {name: message.from}),
+  };
+}
 
 export function customerData(project: Project) {
   const demo = project.id === "bistro-wien" ? bistro : undefined;
@@ -39,13 +50,13 @@ export function customerData(project: Project) {
       closed: item.closed || !!request?.sentAt,
       draft: request?.draft ?? item.draft,
       offerId: baseline ? "base" : undefined,
-      impact: baseline ? item.impact : "Das ursprüngliche Angebot fehlt oder wurde geändert. Bitte den Umfang erneut prüfen.",
+      impact: baseline ? item.impact : translate("Das ursprüngliche Angebot fehlt oder wurde geändert. Bitte den Umfang erneut prüfen."),
     });
   }
 
   for (const message of remaining) {
     decisions.push({
-      id: message.id, title: message.text, summary: "Nachricht von " + message.from,
+      id: message.id, title: message.text, summary: translate("Nachricht von {name}", {name: message.from}),
       closed: !!message.sentAt, date: new Date(message.at).toISOString(),
       messages: [{from: message.from, text: message.text, when: stamp(message.at)}],
       impact: message.impact, draft: message.draft, request: message,

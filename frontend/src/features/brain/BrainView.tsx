@@ -14,6 +14,7 @@ import type { BrainDoc, ConnectorId, McpConfig, Source } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { Markdown } from "./markdown";
 import { backlinks, compileWiki, relLabel, resolve, findByTitle, NOTE_TYPES, parseDoc, sourceName, type NoteType, type ParsedDoc } from "./ontology";
+import { Overview } from "./Overview";
 import { OntologyView } from "./OntologyView";
 import { Both } from "./Both";
 import { T } from "../../components/T";
@@ -22,9 +23,10 @@ import "./brain.css";
 const GraphView = lazy(() => import("./GraphView"));
 
 type AddMode = "mcp" | "text" | null;
-type Mode = "doc" | "graph" | "onto";
+type Mode = "overview" | "doc" | "graph" | "onto";
 
 const MODES: { id: Mode; label: string; icon: IconName }[] = [
+  { id: "overview", label: "Überblick", icon: "browse_activity" },
   { id: "graph", label: "Graph", icon: "account_tree" },
   { id: "doc", label: "Dokument", icon: "book" },
   { id: "onto", label: "Wiki", icon: "category" },
@@ -44,7 +46,7 @@ export function BrainView({ project, update, me }: TabProps) {
   const [noteTitle, setNoteTitle] = useState("");
   const [noteText, setNoteText] = useState("");
   const [noteType, setNoteType] = useState<NoteType>("notiz");
-  const [mode, setMode] = useState<Mode>("graph");
+  const [mode, setMode] = useState<Mode>("overview");
   const t = useT();
   const lang = useLang();
 
@@ -174,7 +176,7 @@ export function BrainView({ project, update, me }: TabProps) {
     return (
       <li key={d.id}>
         <button
-          className={`brain__doc${d.id === selectedId ? " brain__doc--active" : ""}${d.decision ? " brain__doc--decision" : ""}`}
+          className={`brain__doc${mode === "doc" && d.id === selectedId ? " brain__doc--active" : ""}${d.decision ? " brain__doc--decision" : ""}`}
           onClick={() => select(d.id)}
         >
           <span className="brain__mark"><PageIcon page={page} /></span>
@@ -348,6 +350,9 @@ export function BrainView({ project, update, me }: TabProps) {
           </div>
         </div>
 
+        {mode === "overview" && (
+          <Overview project={project} update={update} me={me} docs={parsed} onOpen={select} onLink={linkHandler} />
+        )}
         {mode === "graph" && (
           <Suspense fallback={<p className="muted">{t("Graph wird geladen …")}</p>}>
             <GraphView docs={parsed} alt={alt} selectedId={selectedId} onOpen={select} onCreate={createNote} />

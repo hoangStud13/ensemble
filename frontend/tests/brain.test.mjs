@@ -105,3 +105,15 @@ test("OKF titles, links, original sources and custom properties survive export",
   assert.match(files["wiki/page-a.md"], /x-team: Test/);
   assert.match(files["wiki/page-a.md"], /\[Quelle\]\(page-b.md\)/);
 });
+
+test("Fenced example data never creates open requirements or rules", () => {
+  const p = demoProject();
+  const profile = p.brain.find(d => d.path === "kundenprofil.md");
+  assert.ok(profile.content.includes("Anna Huber"));
+  assert.ok(!profile.content.includes('"task":'));
+  p.brain.push({
+    id: "sample", title: "Payload",
+    content: ['```json', '{"example":"Ab 42 Gästen muss ein Bonus gewährt werden."}', '```'].join("\n"),
+  });
+  assert.ok(!compileWiki(p).some(d => d.derived && d.doc.title.includes("Bonus")));
+});

@@ -152,7 +152,7 @@ export function deriveNotes({ client, lang, docs, project, tickets, senders }: D
     && !d.relations.some(r => r.rel !== "verlinkt"))];
   let budget = 14;
   for (const page of plain) {
-    const text = page.body;
+    const text = page.body.replace(/```[^\n]*\n[\s\S]*?```/g, "");
     const tags = topicTags(page.doc.title + " " + text);
     if (page !== project) {
       page.tags = [...new Set([...page.tags, ...tags])];

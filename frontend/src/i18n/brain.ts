@@ -141,6 +141,23 @@ const en: Record<string, string> = {
   ticket: "ticket",
   status: "status",
   description: "description",
+  "Überblick": "Overview",
+  "Bestätigte Entscheidung": "Confirmed decision",
+  "Gilt für": "Applies to",
+  "Frist": "Deadline",
+  "Was gerade gilt": "What applies now",
+  "Noch keine dokumentierten Regeln oder bestätigten Entscheidungen.": "No documented rules or confirmed decisions yet.",
+  "Anforderungen": "Requirements",
+  "Was noch offen ist": "What’s still open",
+  "Keine offenen Fragen oder Prüfungen.": "No pending questions or reviews.",
+  "Rückfrage": "Question",
+  "Antwort auswählen": "Choose an answer",
+  "Versand offen": "Ready to send",
+  "Antwort offen": "Reply pending",
+  "Originalnachricht": "Original message",
+  "Zum Kunden": "View customer",
+  "Automatisch erkannt, ungeprüft": "Detected automatically, unverified",
+  "Zusatzangebot": "Additional quote",
 };
 
 export default en;

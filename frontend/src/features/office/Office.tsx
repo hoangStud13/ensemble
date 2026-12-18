@@ -109,15 +109,25 @@ function useCamera(vp: React.RefObject<HTMLDivElement | null>, roomW: number, ro
   return { cam, size, zoomAt, panBy, fit };
 }
 
-/** Stacks labels of people standing close together, so speech bubbles / name tags don't lie on top of each other. */
-function stack(items: { id: string; x: number; y: number; w: number }[], rowTol: number): Map<string, number> {
-  const placed: { x: number; y: number; w: number; level: number }[] = [];
+interface LabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Reserve actual label positions in room coordinates. A speech bubble may also
+ * meet the name of a person in the row above, especially while they walk. */
+function stack(items: (LabelBox & { id: string })[], step: number, placed: LabelBox[]) {
   const out = new Map<string, number>();
-  for (const it of [...items].sort((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const item of items.sort((a, b) => a.y - b.y || a.x - b.x)) {
     let level = 0;
-    while (placed.some((p) => p.level === level && Math.abs(p.y - it.y) < rowTol && Math.abs(p.x - it.x) < (p.w + it.w) / 2 + 4)) level++;
-    placed.push({ ...it, level });
-    out.set(it.id, level);
+    const overlaps = (p: LabelBox) =>
+      Math.abs(p.x - item.x) < (p.w + item.w) / 2 + 4 &&
+      Math.abs(p.y - (item.y + level * step)) < (p.h + item.h) / 2 + 2;
+    while (placed.some(overlaps)) level++;
+    placed.push({ ...item, y: item.y + level * step });
+    out.set(item.id, level);
   }
   return out;
 }
@@ -248,19 +258,27 @@ export function Office({ project, update, me }: TabProps) {
   // ---- labels: names and bubbles of people next to each other are stacked ----
   const nameOf = (id: string) => (id === HUMAN ? me : (memberOf(id)?.name ?? agentOf(id)?.name ?? ""));
   const bubbleText = (b: Bubble) => (b.tone === "work" ? b.text : t(b.text, b.vars));
+  // Match .office__name and .office__bubble offsets and line heights.
+  const labels: LabelBox[] = [];
+  const drops = stack(
+    [...actors].map(([id, v]) => ({
+      id, x: v.x * T_PX, y: v.y * T_PX + 5 + 10 * inv,
+      w: Math.min(110, nameOf(id).length * 6.2 + 16) * inv, h: 20 * inv,
+    })),
+    22 * inv, labels,
+  );
   const lifts = stack(
     [...actors]
       .filter(([, v]) => v.bubble && v.pose !== "walk")
       .map(([id, v]) => {
         const b = v.bubble!;
         const chars = bubbleText(b).length + (b.key ? b.key.length + 1 : 0);
-        return { id, x: v.x * T_PX, y: v.y * T_PX, w: (b.tone === "ask" ? 30 : Math.min(124, chars * 6.4 + 20)) * inv };
+        return {
+          id, x: v.x * T_PX, y: v.y * T_PX - CHAR_H * S - 10 - 12 * inv,
+          w: (b.tone === "ask" ? 30 : Math.min(124, chars * 6.4 + 20)) * inv, h: 24 * inv,
+        };
       }),
-    T_PX,
-  );
-  const drops = stack(
-    [...actors].map(([id, v]) => ({ id, x: v.x * T_PX, y: v.y * T_PX, w: Math.min(110, nameOf(id).length * 6.2 + 16) * inv })),
-    T_PX * 0.6,
+    -27 * inv, labels,
   );
 
   const selView = selected ? actors.get(selected) : undefined;
