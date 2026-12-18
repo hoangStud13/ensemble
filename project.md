@@ -46,12 +46,12 @@ Mindestens zwei Menschen arbeiten mit ihren KI-Agenten gleichzeitig am selben Ku
 ### F01 · Second Brain (A)
 Alle Agenten nutzen dieselben Markdown-Dateien, Projektregeln und Beschlüsse. Das Team ergänzt E-Mails und Meetingnotizen per Upload oder MCP.
 - [x] Projektwissen liegt als Markdown im Projekt, mit Beispieldaten
-- [ ] Alle Agenten lesen dieselbe Quelle
-- [ ] Bestätigte Entscheidungen (aus F07) werden hier gespeichert
+- [x] Alle Agenten lesen dieselbe Quelle
+- [x] Bestätigte Entscheidungen (aus F07) werden hier gespeichert
 
 ### F02 · Agententeam (B)
 Der PM-Agent plant die Arbeit. Frontend und Backend setzen sie um. Der QA-Agent prüft das Ergebnis anhand der vereinbarten Kriterien.
-- [ ] Vier Rollen: PM, Frontend, Backend, QA
+- [x] Vier Rollen: PM, Frontend, Backend, QA
 - [ ] Code wird tatsächlich durch Grok geändert
 
 ### F03 · Gemeinsamer Workspace (B)
@@ -70,15 +70,15 @@ Jede Agentenkarte zeigt die aktuelle Aufgabe, den laufenden Arbeitsschritt, betr
 
 ### F06 · Übergaben zwischen Agenten (B)
 Nach der Umsetzung übergibt der Entwickler-Agent die Änderung an QA. Schlägt ein Test fehl, gibt QA den Fehler mit dem Testbericht zurück.
-- [ ] Übergabe Dev → QA
-- [ ] Rückgabe QA → Dev mit Testbericht bei Fehlschlag
+- [x] Übergabe Dev → QA
+- [x] Rückgabe QA → Dev mit Testbericht bei Fehlschlag
 
 ### F07 · Rückfragen und Freigaben (D)
 Das Team beantwortet Rückfragen per Auswahlkarte. Die erste gültige Antwort gilt für alle. Der Agent arbeitet weiter und speichert die Entscheidung im Projekt.
 - [ ] Rückfrage erscheint als Auswahlkarte auf allen Laptops
-- [ ] Erste gültige Antwort gewinnt und gilt für alle
-- [ ] Agent setzt die Arbeit fort, Entscheidung wird im Projekt gespeichert (→ F01)
-- [ ] Freigabe wird protokolliert
+- [x] Erste gültige Antwort gewinnt und gilt für alle
+- [x] Agent setzt die Arbeit fort, Entscheidung wird im Projekt gespeichert (→ F01)
+- [x] Freigabe wird protokolliert
 
 ### F08 · Sprachsteuerung und Point & Speak (C)
 Ein Teammitglied markiert ein Element in der Vorschau und beschreibt den Wunsch per Sprache. Alternativ wählt es die Änderung per Klick aus.
@@ -104,7 +104,7 @@ Der PM-Agent vergleicht neue Wünsche mit dem Angebot und entwirft eine Antwort.
 
 ### Must-have (9)
 - [x] Projektwissen mit Markdown und Beispieldaten *(F01)*
-- [ ] Vier Rollen für PM, Frontend, Backend und QA *(F02)*
+- [x] Vier Rollen für PM, Frontend, Backend und QA *(F02)*
 - [ ] Echtzeitabgleich auf mindestens zwei Laptops *(F03)*
 - [ ] Zuweisung per Klick oder Drag-and-drop *(F04)*
 - [ ] Live-Status und aktuelle Aktion je Agent *(F05)*

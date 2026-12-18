@@ -2,7 +2,8 @@
 //   server.js      backend bundled into a single file, dependencies included
 //   public/        built frontend
 //   package.json   "start": "node server.js", no dependencies, so EB has nothing to install
-//   .platform/     nginx config for the WebSocket
+//   agents/        role definitions of the agents (markdown)
+//   .platform/     nginx config: request body limit, event streams without buffering
 // Usage: npm run bundle:eb (from the repo root)
 //        node deploy/elasticbeanstalk/bundle.mjs --no-zip   (CI: CodePipeline zips dist/eb itself)
 
@@ -39,12 +40,17 @@ await esbuild.build({
   format: "cjs",
   minify: true,
   sourcemap: false,
-  // Optional native speedups of `ws`; it works without them.
-  external: ["bufferutil", "utf-8-validate"],
+  // Every dependency (@anthropic-ai/sdk, @aws-sdk/client-s3) is bundled into server.js.
   logLevel: "warning",
 });
 
-console.log("3/4 package.json and .platform");
+console.log("3/4 agents, package.json and .platform");
+const agentsSrc = join(repo, "backend", "agents");
+if (existsSync(agentsSrc)) {
+  cpSync(agentsSrc, join(out, "agents"), { recursive: true });
+} else {
+  console.warn("WARNUNG: backend/agents/ fehlt, das Bundle enthaelt keine Agentenrollen.");
+}
 writeFileSync(
   join(out, "package.json"),
   JSON.stringify({ name: "ensemble", private: true, scripts: { start: "node server.js" } }, null, 2),
@@ -57,7 +63,7 @@ if (process.argv.includes("--no-zip")) {
 }
 
 console.log("4/4 zip");
-const entries = ["server.js", "package.json", "public", ".platform"];
+const entries = ["server.js", "package.json", "public", ".platform", ...(existsSync(join(out, "agents")) ? ["agents"] : [])];
 if (process.platform === "win32") {
   // Windows' own bsdtar writes zip files with forward slashes, which EB (Linux) needs.
   // Compress-Archive in Windows PowerShell 5.1 writes backslashes and breaks the bundle.
