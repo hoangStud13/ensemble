@@ -11,6 +11,11 @@
   Built for the Grok Build Hackathon · Vienna · December 2026
 </p>
 
+<h1> Demo Video </h1>
+
+<href>https://youtu.be/dXd85SNp7ac</href>
+
+
 **A restaurant asks for menu pre-orders. Did the team agree to build them?**
 
 Ensemble puts the customer’s messages, the original quote and the team’s decisions next to the work. Assign a ticket to a teammate or an agent, answer the question holding it up, and check the cost before anyone makes a promise to the customer.
