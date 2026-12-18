@@ -8,12 +8,14 @@ import type { NoteType, ParsedDoc } from "./ontology";
 export const typeIcons: Record<NoteType, IconName> = {
   kunde: "business_center",
   person: "badge",
+  projekt: "cognition",
   anforderung: "flag",
   regel: "book",
   feature: "deployed_code",
   entscheidung: "check_circle",
   angebot: "finance",
   meeting: "calendar_month",
+  ticket: "flowchart",
   quelle: "attach_email",
   notiz: "ink_pen",
 };

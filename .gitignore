@@ -4,4 +4,6 @@ dist/
 .env.local
 *.log
 .elasticbeanstalk/
-.claude
+.claudee2e/.results/
+e2e/.shots/
+playwright-report/

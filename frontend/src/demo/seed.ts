@@ -1,6 +1,9 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
 import { buildAgents, planTickets, uid } from "../lib/plan";
-import type { Project } from "../lib/types";
+import type { Member, Project } from "../lib/types";
+
+/** Simulated colleague of the demo project: shows what another person in the team does (lib/team.tsx). */
+export const DEMO_COLLEAGUE: Member = { id: "m-lena", name: "Lena Berger", color: "#d6409f", title: "Product Owner", demo: true };
 
 // Every markdown file in bistro-wien/ becomes a note; its title is the first "# " heading.
 const NOTES = import.meta.glob<string>("./bistro-wien/*.md", { query: "?raw", import: "default", eager: true });
@@ -52,12 +55,12 @@ export function demoProject(): Project {
   return {
     id: "bistro-wien",
     name: "Bistro Wien",
-    client: "Bistro Wien · Frau Huber",
+    client: "Bistro Wien, Frau Huber",
     description: "Online-Reservierung für die Website des Bistros. Buchungsregel nach Gästezahl, Admin-Ansicht für Anfragen.",
     createdAt: now - 1000 * 60 * 60 * 3,
     sources: [
-      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail · huber@bistro-wien.at", docs: 3 },
-      { id: "s2", kind: "mcp", connector: "drive", name: "Drive · Kickoff-Notizen", docs: 3 },
+      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail: huber@bistro-wien.at", docs: 3 },
+      { id: "s2", kind: "mcp", connector: "drive", name: "Drive: Kickoff-Notizen", docs: 3 },
       { id: "s3", kind: "upload", name: "angebot.md", docs: 1 },
     ],
     brain: Object.entries(NOTES).map(([path, content]) => {
@@ -71,7 +74,7 @@ export function demoProject(): Project {
       };
     }),
     agents,
-    members: [],
+    members: [DEMO_COLLEAGUE],
     tickets,
     questions: [
       {
@@ -85,10 +88,24 @@ export function demoProject(): Project {
     log: [
       { id: uid(), at: now - 1000 * 60 * 90, who: pm.name, text: `${pm.name} hat 7 Tickets aus dem Second Brain geplant`, kind: "agent" },
       { id: uid(), at: now - 1000 * 60 * 60, who: pm.name, text: `${pm.name} → ${be.name}: ${tickets[1].key} zugewiesen`, kind: "agent", from: pm.id, to: be.id },
+      { id: uid(), at: now - 1000 * 60 * 50, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[0].key} freigegeben`, kind: "freigabe" },
       { id: uid(), at: now - 1000 * 60 * 40, who: be.name, text: `${be.name} → ${qa.name}: ${tickets[1].key} übergeben`, kind: "agent", from: be.id, to: qa.id },
+      { id: uid(), at: now - 1000 * 60 * 110, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat Antwort an Frau Huber gesendet (Umfang und Kosten geprüft)`, kind: "kunde" },
+      { id: uid(), at: now - 1000 * 60 * 30, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[4].key} an ${fe.name} zugewiesen`, kind: "zuweisung" },
       { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
     customer: [
+      {
+        id: uid(),
+        from: "Frau Huber",
+        at: now - 1000 * 60 * 140,
+        text: "Ab wie vielen Gästen müssen die Leute bei uns anrufen? Bei Gruppen will ich selbst mit den Gästen reden.",
+        draft:
+          "Liebe Frau Huber,\n\nbis 6 Gäste bucht das Widget direkt, 7 bis 12 Gäste schicken eine Anfrage, ab 13 Gästen zeigen wir Ihre Telefonnummer an. So ist es im Angebot v1 vereinbart.\n\nViele Grüße\nIhr Ensemble-Team",
+        impact: "Im Angebot v1 enthalten. Kein Mehraufwand.",
+        sentAt: now - 1000 * 60 * 110,
+        sentBy: DEMO_COLLEAGUE.name,
+      },
       {
         id: uid(),
         from: "Frau Huber",
@@ -96,7 +113,7 @@ export function demoProject(): Project {
         text: "Können Gäste bei der Reservierung auch gleich ein Menü vorbestellen? Wäre super für Weihnachtsfeiern.",
         draft:
           "Liebe Frau Huber,\n\ndanke für die Idee! Eine Menü-Vorbestellung ist im aktuellen Angebot nicht enthalten. Wir schätzen den Aufwand auf 2 PT (1.800 € netto) und können sie nach dem Go-live umsetzen.\n\nViele Grüße\nIhr Ensemble-Team",
-        impact: "Nicht im Angebot v1 · +2 PT · +1.800 € · betrifft Widget und Admin-Ansicht",
+        impact: "Nicht im Angebot v1. Aufwand +2 PT, Kosten +1.800 €. Betrifft Widget und Admin-Ansicht.",
       },
     ],
   };
@@ -105,6 +122,7 @@ export function demoProject(): Project {
 /** Older browser snapshots only contain three plain Markdown files. Keep all user edits. */
 export function upgradeDemo(p: Project): Project {
   if (p.id !== "bistro-wien") return p;
+  if (!p.members.some((m) => m.id === DEMO_COLLEAGUE.id)) p = { ...p, members: [...p.members, DEMO_COLLEAGUE] };
   const previous = new Set(p.brain.map(d => d.title));
   if (!["Buchungsregel", "Kickoff-Meeting", "Angebot v1"].every(t => previous.has(t))) return p;
   const seed = demoProject().brain;

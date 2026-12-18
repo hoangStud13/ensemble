@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ClientMessage, CommentInfo, PeerInfo, ServerMessage, View } from "../../../../shared/protocol";
 import { WS_URL } from "../../lib/config";
 
@@ -9,6 +9,22 @@ const SEND_INTERVAL_MS = 33;
 /** Share of the remaining distance a remote cursor covers per 60 Hz frame. */
 const SMOOTHING = 0.3;
 const CLOSE_ROOM_FULL = 4001;
+const ROOM_FULL_RETRY_MS = 5000;
+
+/**
+ * Outside the Preview, the workspace tab someone is on travels as the focus area "tab-<id>"
+ * (the wire protocol only knows the two preview views). Preview areas never start with "tab-".
+ */
+const TAB_AREA = "tab-";
+
+/** Workspace tab encoded in a peer's focus area, or null when the peer is in the Preview. */
+export function tabOfArea(area: string | null): string | null {
+  return area?.startsWith(TAB_AREA) ? area.slice(TAB_AREA.length) : null;
+}
+
+export function tabArea(tab: string): string {
+  return TAB_AREA + tab;
+}
 
 interface Track {
   /** target position (last value received), relative to the stage */
@@ -21,70 +37,50 @@ interface Track {
   el: HTMLElement | null;
 }
 
-interface Options {
-  roomId: string;
-  name: string;
+export interface Focus {
   view: View;
+  area: string | null;
 }
 
 /**
- * Live presence for one room (F03): cursors, who looks at which view and element, comments.
- *
- * Cursor positions never go through React state: they live in a Map and are written straight
- * to the DOM from one requestAnimationFrame loop, relative to the element in `stageRef`.
- * Pointing at an element with `data-area` inside `canvasRef` tells the others what you work on.
+ * One WebSocket connection to the project room, opened once for the whole workspace (TeamProvider).
+ * Knows who is in the room, what they look at, and the comments. Cursor positions never go through
+ * React state: they are kept in `tracks` and drawn by usePresence in the Preview.
  */
-export function usePresence({ roomId, name, view }: Options) {
+export function useRoom(roomId: string, name: string) {
   const [status, setStatus] = useState<PresenceStatus>("connecting");
   const [self, setSelf] = useState<PeerInfo | null>(null);
   const [peers, setPeers] = useState<PeerInfo[]>([]);
   const [comments, setComments] = useState<CommentInfo[]>([]);
   const [max, setMax] = useState(5);
-  const [myArea, setMyArea] = useState<string | null>(null);
+  const [focus, setFocusState] = useState<Focus>({ view: "frontend", area: null });
 
   const tracks = useRef(new Map<string, Track>());
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const viewRef = useRef(view);
-  const areaRef = useRef<string | null>(null);
+  const focusRef = useRef<Focus>(focus);
 
   const send = useCallback((msg: ClientMessage) => {
     const ws = wsRef.current;
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
-  /** Ref callback for a remote cursor element. */
-  const bindCursor = useCallback((id: string, el: HTMLElement | null) => {
-    const track = tracks.current.get(id);
-    if (track) track.el = el;
-  }, []);
-
-  const sendComment = useCallback(
-    (area: string, text: string) => send({ t: "comment", view: viewRef.current, area, text }),
+  /** Tells the room where you are; resent after every reconnect. */
+  const setFocus = useCallback(
+    (view: View, area: string | null) => {
+      const prev = focusRef.current;
+      if (prev.view === view && prev.area === area) return;
+      focusRef.current = { view, area };
+      setFocusState(focusRef.current);
+      send({ t: "focus", view, area });
+    },
     [send],
   );
-
-  // Switching between frontend and backend: hide the cursor there, announce the new view.
-  useEffect(() => {
-    viewRef.current = view;
-    areaRef.current = null;
-    setMyArea(null);
-    send({ t: "hide" });
-    send({ t: "focus", view, area: null });
-  }, [view, send]);
 
   useEffect(() => {
     let disposed = false;
     let full = false;
     let retry = 0;
     let retryTimer: number | undefined;
-    let raf = 0;
-
-    let lastPos: { x: number; y: number } | null = null;
-    let pending: { x: number; y: number } | null = null;
-    let lastSent = 0;
-    let lastFrame = performance.now();
 
     const upsert = (p: PeerInfo) => {
       tracks.current.set(p.id, {
@@ -151,7 +147,7 @@ export function usePresence({ roomId, name, view }: Options) {
     };
 
     const connect = () => {
-      setStatus("connecting");
+      setStatus((s) => (s === "full" ? s : "connecting"));
       const url = new URL(WS_URL);
       url.searchParams.set("room", roomId);
       url.searchParams.set("name", name);
@@ -160,8 +156,7 @@ export function usePresence({ roomId, name, view }: Options) {
 
       socket.onmessage = onMessage;
       socket.onopen = () => {
-        socket.send(JSON.stringify({ t: "focus", view: viewRef.current, area: areaRef.current } satisfies ClientMessage));
-        pending = lastPos; // show our cursor right away, even before the next move
+        socket.send(JSON.stringify({ t: "focus", ...focusRef.current } satisfies ClientMessage));
       };
       socket.onclose = (ev) => {
         if (wsRef.current !== socket) return;
@@ -171,13 +166,88 @@ export function usePresence({ roomId, name, view }: Options) {
         setSelf(null);
         if (disposed) return;
         if (full || ev.code === CLOSE_ROOM_FULL) {
+          // Someone may leave soon: try again now and then, the others keep seeing us as gone.
+          full = false;
           setStatus("full");
+          retryTimer = window.setTimeout(connect, ROOM_FULL_RETRY_MS);
           return;
         }
         setStatus("offline");
         retryTimer = window.setTimeout(connect, Math.min(10_000, 500 * 2 ** retry++));
       };
     };
+
+    connect();
+    return () => {
+      disposed = true;
+      window.clearTimeout(retryTimer);
+      const socket = wsRef.current;
+      wsRef.current = null;
+      socket?.close();
+    };
+  }, [roomId, name]);
+
+  return { status, self, peers, comments, max, focus, send, setFocus, tracks };
+}
+
+export type Room = ReturnType<typeof useRoom>;
+
+export const RoomContext = createContext<Room | null>(null);
+
+/** The project room of the workspace (opened by TeamProvider). */
+export function useRoomContext(): Room {
+  const room = useContext(RoomContext);
+  if (!room) throw new Error("useRoomContext outside TeamProvider");
+  return room;
+}
+
+/**
+ * Live presence in the Preview (F03): draws the others' cursors, sends your own cursor and
+ * what you point at, comments. Uses the workspace's room connection, so there is one peer per window.
+ *
+ * Cursors are written straight to the DOM from one requestAnimationFrame loop, relative to the
+ * element in `stageRef`. Pointing at an element with `data-area` inside `canvasRef` tells the
+ * others what you work on.
+ */
+export function usePresence({ view }: { view: View }) {
+  const room = useRoomContext();
+  const { send, setFocus, tracks } = room;
+  const [myArea, setMyArea] = useState<string | null>(null);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef(view);
+  const areaRef = useRef<string | null>(null);
+
+  /** Ref callback for a remote cursor element. */
+  const bindCursor = useCallback(
+    (id: string, el: HTMLElement | null) => {
+      const track = tracks.current.get(id);
+      if (track) track.el = el;
+    },
+    [tracks],
+  );
+
+  const sendComment = useCallback(
+    (area: string, text: string) => send({ t: "comment", view: viewRef.current, area, text }),
+    [send],
+  );
+
+  // Switching between frontend and backend (or opening the Preview): hide the cursor, announce the view.
+  useEffect(() => {
+    viewRef.current = view;
+    areaRef.current = null;
+    setMyArea(null);
+    send({ t: "hide" });
+    setFocus(view, null);
+  }, [view, send, setFocus]);
+
+  useEffect(() => {
+    let raf = 0;
+    let lastPos: { x: number; y: number } | null = null;
+    let pending: { x: number; y: number } | null = null;
+    let lastSent = 0;
+    let lastFrame = performance.now();
 
     const pointerGone = () => {
       if (!lastPos) return;
@@ -195,6 +265,7 @@ export function usePresence({ roomId, name, view }: Options) {
         return;
       }
       const r = stage.getBoundingClientRect();
+      // Normalized to the unscaled stage, so zoom and pan of the flow diagram do not matter.
       lastPos = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
       pending = lastPos;
 
@@ -203,7 +274,7 @@ export function usePresence({ roomId, name, view }: Options) {
       if (area && area !== areaRef.current) {
         areaRef.current = area;
         setMyArea(area);
-        send({ t: "focus", view: viewRef.current, area });
+        setFocus(viewRef.current, area);
       }
     };
 
@@ -215,7 +286,7 @@ export function usePresence({ roomId, name, view }: Options) {
       const dt = Math.min(100, now - lastFrame);
       lastFrame = now;
 
-      if (pending && now - lastSent >= SEND_INTERVAL_MS && wsRef.current?.readyState === WebSocket.OPEN) {
+      if (pending && now - lastSent >= SEND_INTERVAL_MS) {
         send({ t: "c", x: pending.x, y: pending.y });
         pending = null;
         lastSent = now;
@@ -247,22 +318,31 @@ export function usePresence({ roomId, name, view }: Options) {
     window.addEventListener("mouseout", onMouseOut);
     window.addEventListener("blur", pointerGone);
     raf = requestAnimationFrame(frame);
-    connect();
 
     return () => {
-      disposed = true;
       cancelAnimationFrame(raf);
-      window.clearTimeout(retryTimer);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("mouseout", onMouseOut);
       window.removeEventListener("blur", pointerGone);
-      const socket = wsRef.current;
-      wsRef.current = null;
-      socket?.close();
+      send({ t: "hide" });
     };
-  }, [roomId, name, send]);
+  }, [send, setFocus, tracks]);
 
-  return { status, self, peers, comments, max, myArea, bindCursor, sendComment, stageRef, canvasRef };
+  // Peers that are in the Preview (the others are on another workspace tab).
+  const peers = room.peers.filter((p) => tabOfArea(p.area) === null);
+
+  return {
+    status: room.status,
+    self: room.self,
+    peers,
+    comments: room.comments,
+    max: room.max,
+    myArea,
+    bindCursor,
+    sendComment,
+    stageRef,
+    canvasRef,
+  };
 }
 
 export type Presence = ReturnType<typeof usePresence>;

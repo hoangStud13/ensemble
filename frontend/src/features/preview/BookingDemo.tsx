@@ -1,11 +1,12 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { PeerInfo } from "../../../../shared/protocol";
 import { inkOn } from "../../lib/color";
+import { useT } from "../../lib/i18n";
 import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
 import { BISTRO_PHONE, GUESTS_MAX, GUESTS_MIN, MODE_LABEL, bookingMode } from "./rule";
 
-/** Elements of the demo that can be pointed at (Point & Speak) or carry agent badges. */
+/** Elements of the demo that can be pointed at (Point & Speak) or carry agent badges. Labels are our UI: translate them. */
 export type ElementId = "header" | "date" | "time" | "guests" | "name" | "submit" | "hint";
 
 export const ELEMENT_LABEL: Record<ElementId, string> = {
@@ -39,11 +40,12 @@ function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: R
   const people = h.people[id] ?? [];
   const comments = h.commentCount[id] ?? 0;
   const lead = people[0];
+  const t = useT();
   return (
     <div
       className={`pick ${h.selected === id ? "pick--selected" : ""} ${lead ? "pick--peer" : ""}`}
       style={lead ? ({ "--peer": lead.color, "--peer-ink": inkOn(lead.color) } as CSSProperties) : undefined}
-      data-label={ELEMENT_LABEL[id]}
+      data-label={t(ELEMENT_LABEL[id])}
       data-area={id}
       onClickCapture={(e) => {
         if (!h.pointMode) {
@@ -60,7 +62,7 @@ function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: R
         <span className="pick__peer">{people.length > 1 ? `${lead.name} +${people.length - 1}` : lead.name}</span>
       )}
       {comments > 0 && (
-        <span className="pick__pin" title={`${comments} Kommentar${comments === 1 ? "" : "e"}`}>
+        <span className="pick__pin" title={comments === 1 ? t("1 Kommentar") : t("{n} Kommentare", { n: comments })}>
           {comments}
         </span>
       )}
@@ -75,7 +77,7 @@ function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: R
             >
               <span className="agent-tag__dot" />
               <b>{a.name}</b>
-              <span className="agent-tag__step">{a.step ?? (a.status === "waiting" ? "Wartet" : "Arbeitet")}</span>
+              <span className="agent-tag__step">{a.step ?? (a.status === "waiting" ? t("Wartet") : t("Arbeitet"))}</span>
             </span>
           ))}
         </div>
@@ -91,7 +93,7 @@ function tomorrow(): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Interactive mock of the Bistro Wien reservation widget. */
+/** Interactive mock of the Bistro Wien reservation widget. It is the customer's German website, so it stays German in both UI languages. */
 export function BookingDemo({ h }: { h: PickHandlers }) {
   const [date, setDate] = useState(tomorrow);
   const [time, setTime] = useState("19:00");
@@ -114,7 +116,7 @@ export function BookingDemo({ h }: { h: PickHandlers }) {
           <span className="bistro__logo">BW</span>
           <div>
             <h2>Tisch reservieren</h2>
-            <p>Bistro Wien · Gumpendorfer Straße 12, 1060 Wien</p>
+            <p>Bistro Wien, Gumpendorfer Straße 12, 1060 Wien</p>
           </div>
         </header>
       </Pick>

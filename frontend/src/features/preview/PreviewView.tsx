@@ -1,24 +1,29 @@
-import { useRef, useState, type CSSProperties } from "react";
-import { MeAvatar } from "../../components/AgentAvatar";
+import { useRef, useState } from "react";
+import type { PeerInfo, View } from "../../../../shared/protocol";
 import { Icon } from "../../components/Icon";
+import { T } from "../../components/T";
+import { translate, useT } from "../../lib/i18n";
 import { ROLES } from "../../lib/roles";
 import { logEntry } from "../../lib/store";
 import type { Agent, Role } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { CursorLayer } from "../cursors/CursorLayer";
 import { usePresence } from "../presence/usePresence";
-import { BookingDemo, ELEMENT_LABEL, type ElementId, type PickHandlers } from "./BookingDemo";
-import { FLOW_NODES, ROLE_NODE, type NodeId } from "./flow";
+import { BookingDemo, type ElementId, type PickHandlers } from "./BookingDemo";
+import { ROLE_NODE, flowNodes, type NodeId } from "./flow";
 import { FlowDiagram } from "./FlowDiagram";
 import { Inspector, type InspectorTab, type Selection } from "./Inspector";
-import { ROLE_ELEMENT, clock } from "./labels";
-import { PointSpeakPopover } from "./PointSpeakPopover";
+import { ROLE_ELEMENT, clock, elementLabel } from "./labels";
+import { PointSpeakPopover, type PopoverPos } from "./PointSpeakPopover";
 import { PresenceMenu } from "./PresenceMenu";
 import { PreviewNav } from "./PreviewNav";
 import { userTicket } from "./ticket";
 import "./preview.css";
 
 const PAGE_URL = "bistro-wien.at/reservieren";
+
+/** Height kept free above the bottom of the canvas for the tool dock, px. */
+const DOCK_SPACE = 80;
 
 /** Groups items by the area they are on. */
 function byArea<T>(items: T[], area: (item: T) => string | null | undefined): Record<string, T[]> {
@@ -36,8 +41,9 @@ function byArea<T>(items: T[], area: (item: T) => string | null | undefined): Re
  * comments (F03); agents show where they work (F05); Point & Speak (F08) and Abnahme (F09).
  */
 export function PreviewView({ project, update, me }: TabProps) {
+  const t = useT();
   const [view, setView] = useState<View>("frontend");
-  const presence = usePresence({ roomId: `project-${project.id}`, name: me, view });
+  const presence = usePresence({ view });
   const { peers, comments, bindCursor, stageRef, canvasRef, sendComment, status } = presence;
 
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
@@ -46,7 +52,7 @@ export function PreviewView({ project, update, me }: TabProps) {
   const [selectedEl, setSelectedEl] = useState<ElementId>("guests");
   const [selectedNode, setSelectedNode] = useState<NodeId>("rule");
   const [pointMode, setPointMode] = useState(false);
-  const [popover, setPopover] = useState<{ id: ElementId; top: number; left: number } | null>(null);
+  const [popover, setPopover] = useState<({ id: ElementId } & PopoverPos) | null>(null);
   const [created, setCreated] = useState("");
   const [copied, setCopied] = useState(false);
   const commentRef = useRef<HTMLTextAreaElement>(null);
@@ -63,10 +69,16 @@ export function PreviewView({ project, update, me }: TabProps) {
   const nodeAgents = byArea<Agent>(active, (a) => ROLE_NODE[a.role]);
 
   const area = view === "frontend" ? selectedEl : selectedNode;
-  const node = FLOW_NODES.find((n) => n.id === selectedNode)!;
+  const node = flowNodes().find((n) => n.id === selectedNode)!;
   const selection: Selection =
     view === "frontend"
-      ? { area, label: ELEMENT_LABEL[selectedEl], sub: `Seite Reservieren · ${PAGE_URL}`, icon: "draw_abstract", details: [] }
+      ? {
+          area,
+          label: elementLabel(selectedEl),
+          sub: t("Seite Reservieren, {url}", { url: PAGE_URL }),
+          icon: "draw_abstract",
+          details: [],
+        }
       : { area, label: node.label, sub: node.sub, icon: node.icon, details: node.details };
 
   const switchView = (next: View) => {
@@ -86,31 +98,37 @@ export function PreviewView({ project, update, me }: TabProps) {
     requestAnimationFrame(() => ref.current?.focus());
   };
 
+  /** `how` is a log sentence with {me}, {key} and {role}. */
   const addTicket = (title: string, description: string, how: string) => {
     const role: Role = view === "backend" ? "backend" : "frontend";
-    const t = { ...userTicket(project, title, description), role };
+    const ticket = { ...userTicket(project, title, description), role };
+    const text = translate(how, { me, key: ticket.key, role: translate(ROLES[role].label) });
     update((p) => ({
       ...p,
-      tickets: [...p.tickets, t],
-      log: [...p.log, logEntry(me, `${me} hat ${t.key} ${how} an den ${ROLES[role].label}-Agenten geschickt`, "zuweisung")],
+      tickets: [...p.tickets, ticket],
+      log: [...p.log, logEntry(me, text, "zuweisung")],
     }));
-    return t.key;
+    return ticket.key;
   };
 
   const askAi = (wish: string) =>
     addTicket(
       `${selection.label}: ${wish.slice(0, 60)}`,
-      `Aus der Vorschau (${view === "frontend" ? PAGE_URL : "Buchungs-Flow"}).\n\nElement: ${selection.label}\nWunsch: ${wish}`,
-      "per AI-Assistent",
+      translate("Aus der Vorschau ({where}).\n\nElement: {label}\nWunsch: {wish}", {
+        where: view === "frontend" ? PAGE_URL : translate("Buchungs-Flow"),
+        label: selection.label,
+        wish,
+      }),
+      "{me} hat {key} per AI-Assistent an den {role}-Agenten geschickt",
     );
 
   const createFromPoint = (wish: string) => {
     if (!popover) return;
-    const label = ELEMENT_LABEL[popover.id];
+    const label = elementLabel(popover.id);
     const key = addTicket(
       `${label}: ${wish.slice(0, 60)}`,
-      `Point & Speak in der Vorschau (${PAGE_URL}).\n\nElement: ${label}\nWunsch: ${wish}`,
-      "per Point & Speak",
+      translate("Point & Speak in der Vorschau ({where}).\n\nElement: {label}\nWunsch: {wish}", { where: PAGE_URL, label, wish }),
+      "{me} hat {key} per Point & Speak an den {role}-Agenten geschickt",
     );
     setPopover(null);
     setCreated(key);
@@ -122,7 +140,7 @@ export function PreviewView({ project, update, me }: TabProps) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      window.prompt("Link kopieren:", window.location.href);
+      window.prompt(t("Link kopieren:"), window.location.href);
     }
   };
 
@@ -135,10 +153,18 @@ export function PreviewView({ project, update, me }: TabProps) {
     onSelect: select,
     onPick: (id, el) => {
       const stage = stageRef.current!.getBoundingClientRect();
+      const canvas = canvasRef.current!.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       const left = Math.max(8, Math.min(r.left - stage.left, stage.width - 336));
       setSelectedEl(id);
-      setPopover({ id, top: r.bottom - stage.top + 8, left });
+      setPopover({
+        id,
+        top: r.bottom - stage.top + 8,
+        above: r.top - stage.top - 8,
+        minTop: canvas.top - stage.top + 8,
+        maxBottom: canvas.bottom - stage.top - DOCK_SPACE,
+        left,
+      });
       setCreated("");
     },
   };
@@ -146,78 +172,28 @@ export function PreviewView({ project, update, me }: TabProps) {
   const feed = [...project.log].sort((a, b) => b.at - a.at).slice(0, 3);
 
   return (
-    <div className="preview">
-      <CursorLayer peers={peers} bindCursor={bindCursor} />
-
-      <div className="pv-toolbar card">
-        <div className="pv-presence">
-          <ul className="avatars">
-            {humans.length === 0 ? (
-              <li className="preview__me" title={me}>
-                <MeAvatar name={me} size={30} />
-              </li>
-            ) : (
-              humans.map((p) => (
-                <li key={p.id} className="avatar" style={{ background: p.color }} title={p.id === self?.id ? `${p.name} (du)` : p.name}>
-                  {initials(p.name)}
-                </li>
-              ))
-            )}
-          </ul>
-          <span className={`status status--${status}`}>
-            <span className="status__dot" />
-            {STATUS_TEXT[status]}
-            {status === "online" && ` · ${humans.length} im Raum`}
-          </span>
-        </div>
-
-        <div className="pv-agents">
-          {project.agents.map((a) => (
-            <span
-              key={a.id}
-              className={`pv-agent pv-agent--${a.status}`}
-              style={{ "--role": ROLES[a.role].color } as CSSProperties}
-              title={a.files.join(", ")}
-            >
-              <span className="role-dot" style={{ background: ROLES[a.role].color }}>
-                <Icon name={ROLES[a.role].icon} size={14} />
-              </span>
-              <span className="pv-agent__text">
-                <b>{a.name}</b>
-                <span>{a.step ?? AGENT_STATUS[a.status]}</span>
-              </span>
-            </span>
-          ))}
-        </div>
-
-        <div className="pv-controls">
-          <div className="seg">
-            <button className={device === "desktop" ? "seg--on" : ""} onClick={() => setDevice("desktop")}>
-              Desktop
-            </button>
-            <button className={device === "mobile" ? "seg--on" : ""} onClick={() => setDevice("mobile")}>
-              Mobil
-            </button>
-          </div>
-          <button
-            className={`btn btn--sm ${pointMode ? "btn--primary" : ""}`}
-            onClick={() => {
-              setPointMode((v) => !v);
-              setSelected(null);
-            }}
-          >
-            <Icon name="ads_click" size={16} />
-            Point &amp; Speak
+    <div className={`preview preview--${view}`}>
+      <header className="pv-bar">
+        <div className="seg" role="tablist" aria-label={t("Ansicht")}>
+          <button className={view === "frontend" ? "seg--on" : ""} onClick={() => switchView("frontend")}>
+            <Icon name="draw_abstract" size={15} />
+            Frontend
+          </button>
+          <button className={view === "backend" ? "seg--on" : ""} onClick={() => switchView("backend")}>
+            <Icon name="flowchart" size={15} />
+            Backend
           </button>
         </div>
         <span className="pv-bar__path">
           {view === "frontend" ? (
             <>
-              Seiten / <b>Reservieren</b>
+              <T k="Seiten" /> / <b>Reservieren</b>
             </>
           ) : (
             <>
-              Flows / <b>Reservierung</b>
+              <T k="Flows" /> / <b>
+                <T k="Reservierung" />
+              </b>
             </>
           )}
         </span>
@@ -229,15 +205,15 @@ export function PreviewView({ project, update, me }: TabProps) {
                 Desktop
               </button>
               <button className={device === "mobile" ? "seg--on" : ""} onClick={() => setDevice("mobile")}>
-                Mobil
+                <T k="Mobil" />
               </button>
             </div>
           )}
           <button className="btn btn--sm" onClick={share}>
             <Icon name={copied ? "check_circle" : "join"} size={15} />
-            {copied ? "Link kopiert" : "Teilen"}
+            <T k={copied ? "Link kopiert" : "Teilen"} />
           </button>
-          <PresenceMenu presence={presence} me={me} view={view} agents={project.agents} onShowView={switchView} />
+          <PresenceMenu presence={presence} projectId={project.id} view={view} agents={project.agents} onShowView={switchView} />
         </div>
       </header>
 
@@ -253,8 +229,8 @@ export function PreviewView({ project, update, me }: TabProps) {
             commentCount={commentCount}
           />
         ) : (
-          <nav className="pnav pnav--rail" aria-label="Flows">
-            <span className="pnav__icon pnav__icon--on" title="Flow: Reservierung">
+          <nav className="pnav pnav--rail" aria-label={t("Flows")}>
+            <span className="pnav__icon pnav__icon--on" title={t("Flow: Reservierung")}>
               <Icon name="flowchart" size={18} />
             </span>
           </nav>
@@ -267,13 +243,13 @@ export function PreviewView({ project, update, me }: TabProps) {
                 {pointMode && (
                   <p className="pv-banner">
                     <Icon name="ads_click" size={16} />
-                    Element anklicken und den Wunsch per Sprache oder Klick beschreiben.
+                    {t("Element anklicken und den Wunsch per Sprache oder Klick beschreiben.")}
                   </p>
                 )}
                 {created && (
                   <p className="pv-banner pv-banner--ok">
                     <Icon name="check_circle" size={16} />
-                    Ticket {created} im Backlog angelegt.
+                    {t("Ticket {key} im Backlog angelegt.", { key: created })}
                   </p>
                 )}
                 <div className={`pv-stage pv-stage--${device}`} ref={stageRef}>
@@ -288,9 +264,11 @@ export function PreviewView({ project, update, me }: TabProps) {
                         <Icon name="key_vertical" size={13} />
                         {PAGE_URL}
                       </span>
-                      <span className="badge badge--ok">Vorschau</span>
+                      <span className="badge badge--ok">
+                        <T k="Vorschau" />
+                      </span>
                     </div>
-                    <div className="browser__page">
+                    <div className="browser__page" data-theme-exempt>
                       <BookingDemo h={h} />
                     </div>
                   </div>
@@ -298,7 +276,7 @@ export function PreviewView({ project, update, me }: TabProps) {
                   {popover && (
                     <PointSpeakPopover
                       key={popover.id}
-                      label={ELEMENT_LABEL[popover.id]}
+                      label={elementLabel(popover.id)}
                       pos={popover}
                       onClose={() => setPopover(null)}
                       onCreate={createFromPoint}
@@ -321,10 +299,10 @@ export function PreviewView({ project, update, me }: TabProps) {
                 />
                 <section className="pv-strip">
                   <span className="pv-strip__title">
-                    <Icon name="browse_activity" size={15} /> Letzte Aktivität
+                    <Icon name="browse_activity" size={15} /> <T k="Letzte Aktivität" />
                   </span>
                   {feed.length === 0 ? (
-                    <span className="small muted">Noch keine Einträge.</span>
+                    <span className="small muted">{t("Noch keine Einträge.")}</span>
                   ) : (
                     feed.map((e) => (
                       <span key={e.id} className="pv-strip__item">
@@ -339,17 +317,19 @@ export function PreviewView({ project, update, me }: TabProps) {
             )}
           </div>
 
-          <div className="pv-dock" role="toolbar" aria-label="Werkzeuge">
+          <div className="pv-dock" role="toolbar" aria-label={t("Werkzeuge")}>
             <button
               className={`pv-dock__btn ${!pointMode ? "pv-dock__btn--on" : ""}`}
               onClick={() => {
                 setPointMode(false);
                 setPopover(null);
               }}
-              title="Auswählen"
+              title={t("Auswählen")}
             >
               <Icon name="adjust" size={18} />
-              <span>Auswählen</span>
+              <span>
+                <T k="Auswählen" />
+              </span>
             </button>
             {view === "frontend" && (
               <button
@@ -365,13 +345,17 @@ export function PreviewView({ project, update, me }: TabProps) {
               </button>
             )}
             <span className="pv-dock__sep" />
-            <button className="pv-dock__btn" onClick={() => focusInput(commentRef)} title="Kommentar">
+            <button className="pv-dock__btn" onClick={() => focusInput(commentRef)} title={t("Kommentar")}>
               <Icon name="comment_bank" size={18} />
-              <span>Kommentar</span>
+              <span>
+                <T k="Kommentar" />
+              </span>
             </button>
-            <button className="pv-dock__btn pv-dock__btn--ai" onClick={() => focusInput(aiRef)} title="AI fragen">
+            <button className="pv-dock__btn pv-dock__btn--ai" onClick={() => focusInput(aiRef)} title={t("AI fragen")}>
               <Icon name="auto_awesome_motion" size={18} />
-              <span>AI fragen</span>
+              <span>
+                <T k="AI fragen" />
+              </span>
             </button>
           </div>
         </div>

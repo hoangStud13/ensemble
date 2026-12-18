@@ -4,6 +4,7 @@ import { Icon } from "../../components/Icon";
 import { seedOf } from "../../components/sprites/Character";
 import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
+import { useT } from "../../lib/i18n";
 
 interface Props {
   agent: Agent;
@@ -12,6 +13,7 @@ interface Props {
 
 /** Agent name with its role; the pencil opens name and avatar selection. */
 export function AgentName({ agent, onEdit }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
 
   return (
@@ -19,13 +21,14 @@ export function AgentName({ agent, onEdit }: Props) {
       <span className="agent-name__text">
         <strong>{agent.name}</strong>
         <span className="agent-name__role" style={{ color: ROLES[agent.role].color }}>
-          {ROLES[agent.role].label}
+          {t(ROLES[agent.role].label)}
         </span>
       </span>
       <button
         type="button"
         className="icon-btn agent-name__edit"
-        title="Name und Aussehen ändern"
+        title={t("Name und Aussehen ändern")}
+        aria-label={t("Name und Aussehen ändern")}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
@@ -35,7 +38,7 @@ export function AgentName({ agent, onEdit }: Props) {
       </button>
       {open && (
         <AvatarDialog
-          title={`${agent.name} bearbeiten`}
+          title={t("{name} bearbeiten", { name: agent.name })}
           role={agent.role}
           seed={agent.avatar ?? seedOf(agent.id)}
           name={agent.name}

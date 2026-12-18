@@ -30,10 +30,10 @@ export function wikiFiles(p: Project, docs: ParsedDoc[]) {
       page.push("", "[Original](../" + raw + ")");
     }
     files["wiki/" + filename(d)] = page.join("\n") + "\n";
-    index.push("- " + link(d) + " · " + (d.doc.decision ? "bestätigt" : meta.type));
+    index.push("- " + link(d) + " (" + (d.doc.decision ? "bestätigt" : meta.type) + ")");
   }
   files["wiki/index.md"] = index.join("\n") + "\n";
-  files["log.md"] = ["# Projektprotokoll", "", ...p.log.map(l => "- " + new Date(l.at).toISOString() + " · " + l.who + " · " + l.text)].join("\n");
+  files["log.md"] = ["# Projektprotokoll", "", ...p.log.map(l => "- " + new Date(l.at).toISOString() + ", " + l.who + ": " + l.text)].join("\n");
   files["AGENTS.md"] = "# Projektwissen\n\nLies wiki/index.md und die verlinkten Seiten zur Aufgabe. Prüfe Belege in raw/. Bei Widersprüchen frage das Team. Eine Erwähnung ist keine Freigabe.\n";
   return files;
 }

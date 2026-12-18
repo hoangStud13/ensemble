@@ -1,9 +1,12 @@
 import { useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import type { CommentInfo, PeerInfo, View } from "../../../../shared/protocol";
 import { Icon } from "../../components/Icon";
+import { T } from "../../components/T";
+import { RoleIcon } from "../../components/RoleIcon";
 import type { IconName } from "../../components/icons";
 import { initials } from "../../components/Topbar";
 import { inkOn } from "../../lib/color";
+import { useT } from "../../lib/i18n";
 import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
@@ -54,18 +57,19 @@ function submitOnEnter(send: () => void) {
 
 export function Inspector(props: Props) {
   const { tab, onTab, project, update, me } = props;
+  const t = useT();
   return (
     <aside className="insp">
       <div className="insp__tabs" role="tablist">
-        {TABS.map((t) => (
+        {TABS.map((x) => (
           <button
-            key={t.id}
+            key={x.id}
             role="tab"
-            aria-selected={tab === t.id}
-            className={`insp__tab ${tab === t.id ? "insp__tab--on" : ""}`}
-            onClick={() => onTab(t.id)}
+            aria-selected={tab === x.id}
+            className={`insp__tab ${tab === x.id ? "insp__tab--on" : ""}`}
+            onClick={() => onTab(x.id)}
           >
-            {t.label}
+            <T k={x.label} />
           </button>
         ))}
       </div>
@@ -82,12 +86,18 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
   const [comment, setComment] = useState("");
   const [wish, setWish] = useState("");
   const [created, setCreated] = useState("");
+  const t = useT();
 
   if (!selection) {
-    return <p className="insp__empty small muted">Element in der Vorschau anklicken, um es zu kommentieren oder an die AI zu schicken.</p>;
+    return (
+      <p className="insp__empty small muted">
+        {t("Element in der Vorschau anklicken, um es zu kommentieren oder an die AI zu schicken.")}
+      </p>
+    );
   }
 
   const agentRole = view === "backend" ? "backend" : "frontend";
+  const roleLabel = t(ROLES[agentRole].label);
 
   const sendComment = () => {
     const text = comment.trim();
@@ -116,9 +126,11 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
       </section>
 
       <section className="insp__block">
-        <p className="insp__label">Gerade hier</p>
+        <p className="insp__label">
+          <T k="Gerade hier" />
+        </p>
         {here.length === 0 && agents.length === 0 ? (
-          <p className="small muted">Niemand außer dir.</p>
+          <p className="small muted">{t("Niemand außer dir.")}</p>
         ) : (
           <div className="insp__chips">
             {here.map((p) => (
@@ -131,11 +143,9 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
             ))}
             {agents.map((a) => (
               <span key={a.id} className="insp__chip" style={{ "--role": ROLES[a.role].color } as CSSProperties}>
-                <span className="insp__chip-av insp__chip-av--agent">
-                  <Icon name={ROLES[a.role].icon} size={12} />
-                </span>
+                <RoleIcon role={a.role} size={18} />
                 {a.name}
-                {a.step && <span className="muted"> · {a.step}</span>}
+                {a.step && <span className="muted">{a.step}</span>}
               </span>
             ))}
           </div>
@@ -144,7 +154,9 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
 
       {selection.details.length > 0 && (
         <section className="insp__block">
-          <p className="insp__label">Details</p>
+          <p className="insp__label">
+            <T k="Details" />
+          </p>
           <dl className="insp__dl">
             {selection.details.map(([k, v]) => (
               <div key={k}>
@@ -158,7 +170,7 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
 
       <section className="insp__block">
         <p className="insp__label">
-          <Icon name="comment_bank" size={14} /> Kommentare
+          <Icon name="comment_bank" size={14} /> <T k="Kommentare" />
           {comments.length > 0 && <span className="insp__count">{comments.length}</span>}
         </p>
         {comments.length > 0 && (
@@ -183,29 +195,31 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
           className="insp__input"
           rows={2}
           maxLength={500}
-          placeholder={online ? "Kommentar schreiben…" : "Offline – Kommentare brauchen den Live-Raum"}
+          placeholder={online ? t("Kommentar schreiben…") : t("Offline: Kommentare brauchen den Live-Raum")}
           disabled={!online}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           onKeyDown={submitOnEnter(sendComment)}
         />
         <div className="insp__actions">
-          <span className="small muted">Für alle im Raum sichtbar</span>
+          <span className="small muted">
+            <T k="Für alle im Raum sichtbar" />
+          </span>
           <button className="btn btn--sm" disabled={!online || !comment.trim()} onClick={sendComment}>
-            Kommentieren
+            <T k="Kommentieren" />
           </button>
         </div>
       </section>
 
       <section className="insp__block insp__ai">
         <p className="insp__label">
-          <Icon name="auto_awesome_motion" size={14} /> AI-Assistent
+          <Icon name="auto_awesome_motion" size={14} /> <T k="AI-Assistent" />
         </p>
         <textarea
           ref={aiRef}
           className="insp__input"
           rows={3}
-          placeholder={`Was soll der ${ROLES[agentRole].label}-Agent an „${selection.label}“ ändern?`}
+          placeholder={t("Was soll der {role}-Agent an „{label}“ ändern?", { role: roleLabel, label: selection.label })}
           value={wish}
           onChange={(e) => {
             setWish(e.target.value);
@@ -216,13 +230,18 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
         {created && (
           <p className="insp__done small">
             <Icon name="check_circle" size={14} />
-            Ticket {created} für den {ROLES[agentRole].label}-Agenten im Backlog. Freigabe danach durch einen Menschen.
+            {t("Ticket {key} für den {role}-Agenten im Backlog. Freigabe danach durch einen Menschen.", {
+              key: created,
+              role: roleLabel,
+            })}
           </p>
         )}
         <div className="insp__actions">
-          <span className="small muted">Wird als Ticket angelegt</span>
+          <span className="small muted">
+            <T k="Wird als Ticket angelegt" />
+          </span>
           <button className="btn btn--sm btn--primary" disabled={!wish.trim()} onClick={ask}>
-            An AI senden
+            <T k="An AI senden" />
           </button>
         </div>
       </section>
@@ -231,11 +250,12 @@ function SelectionPanel({ view, selection, here, agents, comments, online, onCom
 }
 
 function ActivityPanel({ project }: Props) {
+  const t = useT();
   const feed = [...project.log].sort((a, b) => b.at - a.at).slice(0, 20);
   return (
     <section className="feed">
       {feed.length === 0 ? (
-        <p className="small muted">Noch keine Einträge.</p>
+        <p className="small muted">{t("Noch keine Einträge.")}</p>
       ) : (
         <ul>
           {feed.map((e) => (
@@ -243,7 +263,7 @@ function ActivityPanel({ project }: Props) {
               <span className={`feed__kind feed__kind--${e.kind}`} />
               <div>
                 <p>
-                  <b>{e.who}</b> {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : `· ${e.text}`}
+                  <b>{e.who}</b> {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : e.text}
                 </p>
                 <span className="small muted">{clock(e.at)}</span>
               </div>

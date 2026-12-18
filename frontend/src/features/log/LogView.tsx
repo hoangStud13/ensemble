@@ -1,6 +1,11 @@
 import { useState } from "react";
+import { PersonAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
+import { seedOf } from "../../components/sprites/Character";
+import { T } from "../../components/T";
 import type { IconName } from "../../components/icons";
+import { getLang, translate, useT } from "../../lib/i18n";
+import { useTeam } from "../../lib/team";
 import type { LogEntry } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
 import "./log.css";
@@ -18,7 +23,7 @@ const KINDS: Record<Kind, { label: string; icon: IconName }> = {
 const KIND_ORDER = Object.keys(KINDS) as Kind[];
 
 const stamp = (at: number) =>
-  new Date(at).toLocaleString("de-AT", {
+  new Date(at).toLocaleString(getLang() === "en" ? "en-GB" : "de-AT", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -29,26 +34,38 @@ const stamp = (at: number) =>
 
 export function LogView({ project }: TabProps) {
   const [filter, setFilter] = useState<Kind | "all">("all");
+  const [person, setPerson] = useState<string | null>(null);
+  const t = useT();
+  const team = useTeam();
+  const kindLabel = (k: Kind) => t(KINDS[k].label);
 
   const entries = [...project.log].sort((a, b) => b.at - a.at);
-  const visible = filter === "all" ? entries : entries.filter((e) => e.kind === filter);
+  const visible = entries.filter((e) => (filter === "all" || e.kind === filter) && (!person || e.who === person));
+
+  // People to filter by: the team plus every other human who appears in the log (not the agents).
+  const agentNames = new Set(project.agents.map((a) => a.name));
+  const people = team.map((m) => ({ name: m.name, seed: m.seed, online: m.online, color: m.color }));
+  for (const e of entries)
+    if (!agentNames.has(e.who) && !people.some((p) => p.name === e.who))
+      people.push({ name: e.who, seed: seedOf(e.who), online: false, color: "" });
+  const seedOfWho = (who: string) => people.find((p) => p.name === who)?.seed;
   const count = (k: Kind) => entries.filter((e) => e.kind === k).length;
 
   function exportMarkdown() {
     const lines = [
-      `# Protokoll · ${project.name}`,
+      `# ${translate("Protokoll: {name}", { name: project.name })}`,
       "",
-      `Exportiert am ${stamp(Date.now())}`,
+      translate("Exportiert am {time}", { time: stamp(Date.now()) }),
       "",
-      "| Zeitpunkt | Art | Wer | Was |",
+      `| ${translate("Zeitpunkt")} | ${translate("Art")} | ${translate("Wer")} | ${translate("Was")} |`,
       "|---|---|---|---|",
-      ...entries.map((e) => `| ${stamp(e.at)} | ${KINDS[e.kind].label} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
+      ...entries.map((e) => `| ${stamp(e.at)} | ${kindLabel(e.kind)} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
       "",
     ];
     const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/markdown" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `protokoll-${project.id}.md`;
+    a.download = `${translate("protokoll")}-${project.id}.md`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -57,40 +74,68 @@ export function LogView({ project }: TabProps) {
     <div className="log">
       <header className="log__header">
         <div>
-          <h2>Protokoll</h2>
-          <p className="small muted">Wer hat was wann freigegeben, beantwortet oder zugewiesen.</p>
+          <h2>{t("Protokoll")}</h2>
+          <p className="small muted">{t("Wer hat was wann freigegeben, beantwortet oder zugewiesen.")}</p>
         </div>
         <button className="btn" onClick={exportMarkdown} disabled={entries.length === 0}>
-          <Icon name="arrow_upload_progress" size={16} /> Als Markdown exportieren
+          <Icon name="arrow_upload_progress" size={16} /> <T k="Als Markdown exportieren" />
         </button>
       </header>
 
       <div className="log__stats">
         <div className="log__stat">
           <strong>{entries.length}</strong>
-          <span className="small muted">Einträge</span>
+          <span className="small muted">
+            <T k="Einträge" />
+          </span>
         </div>
         {KIND_ORDER.map((k) => (
           <div key={k} className={`log__stat log__stat--${k}`}>
             <strong>{count(k)}</strong>
-            <span className="small muted">{KINDS[k].label}</span>
+            <span className="small muted">
+              <T k={KINDS[k].label} />
+            </span>
           </div>
         ))}
       </div>
 
       <div className="log__chips">
         <button className={`log__chip${filter === "all" ? " log__chip--active" : ""}`} onClick={() => setFilter("all")}>
-          Alle
+          <T k="Alle" />
         </button>
         {KIND_ORDER.map((k) => (
           <button key={k} className={`log__chip${filter === k ? " log__chip--active" : ""}`} onClick={() => setFilter(k)}>
-            <Icon name={KINDS[k].icon} size={14} /> {KINDS[k].label}
+            <Icon name={KINDS[k].icon} size={14} /> <T k={KINDS[k].label} />
+          </button>
+        ))}
+      </div>
+
+      <div className="log__chips log__people" role="group" aria-label={t("Nach Person filtern")}>
+        <span className="log__chips-label small muted">
+          <T k="Person" />
+        </span>
+        <button className={`log__chip${person === null ? " log__chip--active" : ""}`} onClick={() => setPerson(null)}>
+          <T k="Alle Personen" />
+        </button>
+        {people.map((p) => (
+          <button
+            key={p.name}
+            data-person={p.name}
+            className={`log__chip log__chip--person${person === p.name ? " log__chip--active" : ""}`}
+            onClick={() => setPerson(person === p.name ? null : p.name)}
+            aria-pressed={person === p.name}
+          >
+            <span className={`log__face${p.online ? " log__face--on" : ""}`}>
+              <PersonAvatar name={p.name} seed={p.seed} size={20} />
+            </span>
+            {p.name}
+            <span className="log__chip-count">{entries.filter((e) => e.who === p.name).length}</span>
           </button>
         ))}
       </div>
 
       {visible.length === 0 ? (
-        <p className="muted log__empty">Keine Einträge in dieser Kategorie.</p>
+        <p className="muted log__empty">{person ? t("Keine Einträge von {name} in dieser Kategorie.", { name: person }) : t("Keine Einträge in dieser Kategorie.")}</p>
       ) : (
         <ol className="log__timeline">
           {visible.map((e) => (
@@ -99,11 +144,16 @@ export function LogView({ project }: TabProps) {
                 <Icon name={KINDS[e.kind].icon} size={16} />
               </span>
               <div className="log__body">
-                <div>
-                  <strong>{e.who}</strong> {e.text}
+                <div className="log__line">
+                  {seedOfWho(e.who) !== undefined && (
+                    <span className="log__who-face">
+                      <PersonAvatar name={e.who} seed={seedOfWho(e.who)} size={18} />
+                    </span>
+                  )}
+                  <strong>{e.who}</strong> {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : e.text}
                 </div>
                 <div className="small muted">
-                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time> · {KINDS[e.kind].label}
+                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time>, {kindLabel(e.kind)}
                 </div>
               </div>
             </li>

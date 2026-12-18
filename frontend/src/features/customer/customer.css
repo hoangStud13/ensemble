@@ -20,6 +20,13 @@
   align-self: start;
 }
 
+.customer__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
 .customer__header p {
   margin: 0;
 }
@@ -37,7 +44,7 @@
   gap: 10px;
 }
 
-.customer__msg-head .badge {
+.customer__msg-head > .badge {
   margin-left: auto;
 }
 
@@ -87,10 +94,10 @@
   display: flex;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #f3dfa8;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--border));
   border-radius: 8px;
-  background: #fffaeb;
-  color: #6b4a00;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
   line-height: 1.5;
 }
 
@@ -150,4 +157,43 @@
   .customer__side {
     position: static;
   }
+}
+
+/* Who reads along, who checked and sent a reply */
+.customer__watching,
+.customer__by,
+.customer__as {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.customer__watching {
+  flex: none;
+  padding: 3px 10px 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.customer__watching .agent-avatar + .agent-avatar {
+  margin-left: -10px;
+}
+
+.customer__watching .agent-avatar,
+.customer__by .agent-avatar,
+.customer__as .agent-avatar {
+  border-radius: 50%;
+}
+
+.customer__sent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.customer__as {
+  margin-left: 4px;
 }

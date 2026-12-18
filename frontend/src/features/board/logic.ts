@@ -2,13 +2,14 @@ import { agentContext, compileWiki, wikiFilename } from "../brain/ontology";
 // Pure board actions on a Project. Used by the UI and the live simulation; all return a new Project.
 import { uid } from "../../lib/plan";
 import { PRIORITIES } from "../../lib/roles";
+import { getLang, translate } from "../../lib/i18n";
 import { logEntry } from "../../lib/store";
 import type { Agent, Assignee, Project, Role, Ticket, TicketStatus } from "../../lib/types";
 
 export function assigneeName(p: Project, a: Assignee | undefined): string {
-  if (!a) return "Niemand";
+  if (!a) return translate("Niemand");
   if (a.kind === "human") return a.id;
-  return p.agents.find((x) => x.id === a.id)?.name ?? "Unbekannt";
+  return p.agents.find((x) => x.id === a.id)?.name ?? translate("Unbekannt");
 }
 
 export function initials(name: string): string {
@@ -27,7 +28,7 @@ function releaseAgents(agents: Agent[], ticketId: string, keepId?: string): Agen
   );
 }
 
-function startWork(a: Agent, t: Ticket, step = `Startet: ${t.title}`): Agent {
+function startWork(a: Agent, t: Ticket, step = translate("Startet: {title}", { title: t.title })): Agent {
   return { ...a, status: "working", ticketId: t.id, step, files: [] };
 }
 
@@ -42,7 +43,7 @@ export function assignTicket(p: Project, ticketId: string, to: Assignee | undefi
     agents = agents.map((a) => (a.id === agent.id ? startWork(a, t) : a));
   }
   const link = to?.kind === "agent" ? { from: "human", to: to.id } : undefined;
-  const log = to ? [...p.log, logEntry(me, `${me} hat ${t.key} an ${assigneeName(p, to)} zugewiesen`, "zuweisung", link)] : p.log;
+  const log = to ? [...p.log, logEntry(me, translate("{me} hat {key} an {to} zugewiesen", { me, key: t.key, to: assigneeName(p, to) }), "zuweisung", link)] : p.log;
   return {
     ...p,
     agents,
@@ -112,15 +113,22 @@ export function answerQuestion(p: Project, questionId: string, option: string, m
   if (!q || q.answer || !q.options.includes(option)) return p; // first valid answer wins
   const t = p.tickets.find((x) => x.id === q.ticketId);
   const agent = p.agents.find((a) => a.id === q.agentId);
-  const content = `**Frage** (${agent?.name ?? "Agent"}, ${t?.key ?? "?"}): ${q.text}\n\n**Antwort:** ${option}\n\n_Entschieden von ${me} am ${new Date().toLocaleString("de-AT")}_`;
+  const content = translate("**Frage** ({agent}, {key}): {text}\n\n**Antwort:** {option}\n\n_Entschieden von {me} am {date}_", {
+    agent: agent?.name ?? "Agent",
+    key: t?.key ?? "?",
+    text: q.text,
+    option,
+    me,
+    date: new Date().toLocaleString(getLang() === "en" ? "en-GB" : "de-AT"),
+  });
   return {
     ...p,
     questions: p.questions.map((x) => (x.id === q.id ? { ...x, answer: { option, by: me, at: Date.now() } } : x)),
     agents: p.agents.map((a) =>
-      a.id === q.agentId ? { ...a, status: "working", ticketId: a.ticketId ?? q.ticketId, step: "Setzt Antwort um" } : a,
+      a.id === q.agentId ? { ...a, status: "working", ticketId: a.ticketId ?? q.ticketId, step: translate("Setzt Antwort um") } : a,
     ),
-    brain: [...p.brain, { id: uid(), title: `Entscheidung: ${q.text}`, content, decision: true, ticketId: q.ticketId }],
-    log: [...p.log, logEntry(me, `${me} hat Rückfrage zu ${t?.key ?? "?"} beantwortet: ${option}`, "antwort", { from: "human", to: q.agentId })],
+    brain: [...p.brain, { id: uid(), title: translate("Entscheidung: {text}", { text: q.text }), content, decision: true, ticketId: q.ticketId }],
+    log: [...p.log, logEntry(me, translate("{me} hat Rückfrage zu {key} beantwortet: {option}", { me, key: t?.key ?? "?", option }), "antwort", { from: "human", to: q.agentId })],
   };
 }
 
@@ -129,7 +137,7 @@ export function approveTicket(p: Project, ticketId: string, me: string): Project
   if (!t) return p;
   return {
     ...moveTicket(p, ticketId, "done"),
-    log: [...p.log, logEntry(me, `${me} hat ${t.key} freigegeben`, "freigabe")],
+    log: [...p.log, logEntry(me, translate("{me} hat {key} freigegeben", { me, key: t.key }), "freigabe")],
   };
 }
 
@@ -141,10 +149,10 @@ export function requestFix(p: Project, ticketId: string, report: string, me: str
     ...p,
     tickets: p.tickets.map((x) =>
       x.id === t.id
-        ? { ...x, status: "doing", report: `Korrektur (${me}): ${report}`, assignee: dev ? { kind: "agent", id: dev.id } : x.assignee }
+        ? { ...x, status: "doing", report: translate("Korrektur ({me}): {report}", { me, report }), assignee: dev ? { kind: "agent", id: dev.id } : x.assignee }
         : x,
     ),
-    log: [...p.log, logEntry(me, `${me} hat Korrektur für ${t.key} angefordert`, "freigabe")],
+    log: [...p.log, logEntry(me, translate("{me} hat Korrektur für {key} angefordert", { me, key: t.key }), "freigabe")],
   };
 }
 
@@ -211,9 +219,9 @@ export function simulateTick(p: Project): Project {
       if (t.status === "backlog") {
         setTicket(t.id, { status: "doing", assignee: { kind: "agent", id: a.id } });
         const pm = p.agents.find((x) => x.role === "pm");
-        if (pm && pm.id !== a.id) log.push(logEntry(pm.name, `${pm.name} → ${a.name}: ${t.key} zugewiesen`, "agent", { from: pm.id, to: a.id }));
+        if (pm && pm.id !== a.id) log.push(logEntry(pm.name, translate("{from} → {to}: {key} zugewiesen", { from: pm.name, to: a.name, key: t.key }), "agent", { from: pm.id, to: a.id }));
       }
-      return startWork(a, t, t.status === "qa" ? `Prüft ${t.key}: ${t.title}` : `Startet: ${t.title}`);
+      return startWork(a, t, translate(t.status === "qa" ? "Prüft {key}: {title}" : "Startet: {title}", { key: t.key, title: t.title }));
     }
 
     // working
@@ -222,32 +230,33 @@ export function simulateTick(p: Project): Project {
       return { ...a, status: "idle", ticketId: undefined, step: undefined, files: [] };
     }
     const steps = STEPS[a.role];
-    const i = steps.indexOf(a.step ?? "") + 1;
-    if (i === 0 && !a.step?.startsWith("Wiki · ")) {
+    // steps are stored in the language that was active when they were set
+    const i = steps.findIndex((s) => s === a.step || translate(s) === a.step) + 1;
+    if (i === 0 && !a.step?.startsWith("Wiki: ")) {
       wiki ??= compileWiki(p);
       const pages = agentContext(wiki, a.role, t);
       return {
         ...a,
-        step: "Wiki · " + pages[0].doc.title,
+        step: "Wiki: " + pages[0].doc.title,
         files: ["wiki/index.md", ...pages.slice(0, 3).map(d => "wiki/" + wikiFilename(d))],
       };
     }
-    if (i < steps.length) return { ...a, step: steps[i], files: FILES[a.role][i] ?? [] };
+    if (i < steps.length) return { ...a, step: translate(steps[i]!), files: FILES[a.role][i] ?? [] };
 
     // finished all steps
     const idle: Agent = { ...a, status: "idle", ticketId: undefined, step: undefined, files: [] };
     if ((a.role === "frontend" || a.role === "backend") && firstQa) {
       setTicket(t.id, { status: "qa", assignee: { kind: "agent", id: firstQa.id } });
-      log.push(logEntry(a.name, `${a.name} → ${firstQa.name}: ${t.key} übergeben`, "agent", { from: a.id, to: firstQa.id }));
+      log.push(logEntry(a.name, translate("{from} → {to}: {key} übergeben", { from: a.name, to: firstQa.name, key: t.key }), "agent", { from: a.id, to: firstQa.id }));
     } else if (a.role === "qa" && t.status === "qa" && t.role !== "qa" && Math.random() < 0.25) {
       // only developer work can be sent back; QA's own tickets go straight to review
       const dev = p.agents.find((x) => x.role === t.role) ?? a;
-      const report = pick(FAILURES);
+      const report = translate(pick(FAILURES));
       setTicket(t.id, { status: "doing", report, assignee: { kind: "agent", id: dev.id } });
-      log.push(logEntry(a.name, `${a.name} → ${dev.name}: ${t.key} zurückgegeben. ${report}`, "agent", { from: a.id, to: dev.id }));
+      log.push(logEntry(a.name, translate("{from} → {to}: {key} zurückgegeben. {report}", { from: a.name, to: dev.name, key: t.key, report }), "agent", { from: a.id, to: dev.id }));
     } else {
       setTicket(t.id, { status: "review", report: undefined });
-      log.push(logEntry(a.name, `${a.name} → Team: ${t.key} bereit zur Freigabe`, "agent", { from: a.id, to: "human" }));
+      log.push(logEntry(a.name, translate("{from} → Team: {key} bereit zur Freigabe", { from: a.name, key: t.key }), "agent", { from: a.id, to: "human" }));
     }
     return idle;
   });

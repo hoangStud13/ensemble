@@ -1,20 +1,30 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { PeerInfo, View } from "../../../../shared/protocol";
-import { Icon } from "../../components/Icon";
-import { initials } from "../../components/Topbar";
-import { inkOn } from "../../lib/color";
+import type { View } from "../../../../shared/protocol";
+import { PersonAvatar } from "../../components/AgentAvatar";
+import { RoleIcon } from "../../components/RoleIcon";
+import { T } from "../../components/T";
+import { useT } from "../../lib/i18n";
 import { AGENT_STATUS, ROLES } from "../../lib/roles";
+import { useTeam, type TeamMember } from "../../lib/team";
 import type { Agent } from "../../lib/types";
-import type { Presence } from "../presence/usePresence";
-import { ELEMENT_LABEL } from "./BookingDemo";
-import { NODE_LABEL, ROLE_NODE } from "./flow";
-import { ROLE_ELEMENT, VIEW_LABEL, areaLabel } from "./labels";
+import { useRoomContext, type Presence } from "../presence/usePresence";
+import { ROLE_NODE, nodeLabel } from "./flow";
+import { ROLE_ELEMENT, elementLabel } from "./labels";
 
 const STATUS_TEXT = { connecting: "Verbinde…", online: "live", full: "Raum voll", offline: "Offline" } as const;
 
+/** Name of each workspace tab (same keys as the workspace tabs). */
+const TAB_LABEL: Record<string, string> = {
+  board: "Board",
+  preview: "Vorschau",
+  brain: "Second Brain",
+  customer: "Kunde",
+  log: "Protokoll",
+};
+
 interface Props {
   presence: Presence;
-  me: string;
+  projectId: string;
   view: View;
   agents: Agent[];
   onShowView: (view: View) => void;
@@ -28,13 +38,27 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
+/** Avatar with the person's color as ring and an online dot. */
+function Person({ m, size }: { m: TeamMember; size: number }) {
+  return (
+    <span className={`pmenu__person ${m.online ? "pmenu__person--on" : ""}`} style={{ "--person": m.color } as CSSProperties}>
+      <PersonAvatar name={m.name} seed={m.seed} size={size} />
+      <i className="pmenu__dot" />
+    </span>
+  );
+}
+
 /**
- * Top-right presence button. Who works on what is only shown after a click (F03, F05).
+ * Top-right presence button: the whole team (you, colleagues, live peers) and the busy agents,
+ * with what everybody is doing right now (F03, F05). Details only after a click.
  */
-export function PresenceMenu({ presence, me, view, agents, onShowView }: Props) {
+export function PresenceMenu({ presence, projectId, view, agents, onShowView }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { status, self, peers, max, myArea } = presence;
+  const { status, max } = presence;
+  const team = useTeam();
+  const room = useRoomContext();
+  const t = useT();
 
   useEffect(() => {
     if (!open) return;
@@ -52,9 +76,18 @@ export function PresenceMenu({ presence, me, view, agents, onShowView }: Props) 
     };
   }, [open]);
 
-  const selfInfo: PeerInfo | null = self ? { ...self, view, area: myArea } : null;
-  const humans = selfInfo ? [selfInfo, ...peers] : [];
+  const online = team.filter((m) => m.online);
   const busy = agents.filter((a) => a.status !== "idle");
+
+  /** Jump to where a colleague is: their tab, or their view inside the Preview. */
+  const follow = (m: TeamMember) => {
+    setOpen(false);
+    if (m.tab && m.tab !== "preview") location.hash = `/p/${projectId}/${m.tab}`;
+    else if (m.activityVars?.view === "Backend") onShowView("backend");
+    else onShowView("frontend");
+  };
+  const isHere = (m: TeamMember) =>
+    m.tab === "preview" && (!m.activityVars?.view || (m.activityVars.view === "Backend") === (view === "backend"));
 
   return (
     <div className="pmenu" ref={rootRef}>
@@ -62,103 +95,94 @@ export function PresenceMenu({ presence, me, view, agents, onShowView }: Props) 
         className={`pmenu__btn ${open ? "pmenu__btn--open" : ""}`}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        title="Wer arbeitet woran"
+        aria-label={t("Wer arbeitet woran")}
+        title={t("Wer arbeitet woran")}
       >
-        <ul className="avatars">
-          {humans.length === 0 ? (
-            <li className="avatar avatar--self">{initials(me)}</li>
-          ) : (
-            humans.slice(0, 5).map((p) => (
-              <li key={p.id} className="avatar" style={{ background: p.color, color: inkOn(p.color) }}>
-                {initials(p.name)}
-              </li>
-            ))
-          )}
-        </ul>
+        <span className="pmenu__stack">
+          {online.slice(0, 4).map((m) => (
+            <Person key={m.id} m={m} size={26} />
+          ))}
+        </span>
         <span className={`status status--${status}`}>
           <span className="status__dot" />
-          {status === "online" ? `${humans.length}/${max} live` : STATUS_TEXT[status]}
+          <T k="{n} online" vars={{ n: online.length }} />
         </span>
         <Chevron open={open} />
       </button>
 
       {open && (
-        <div className="pmenu__pop" role="dialog" aria-label="Wer arbeitet woran">
-          <h4>Wer arbeitet woran</h4>
+        <div className="pmenu__pop" role="dialog" aria-label={t("Wer arbeitet woran")}>
+          <h4>{t("Wer arbeitet woran")}</h4>
 
-          <p className="pmenu__label">Personen</p>
-          {humans.length === 0 ? (
-            <p className="small muted">
-              {status === "full" ? `Raum voll – maximal ${max} Personen.` : "Keine Verbindung zum Live-Raum."}
-            </p>
-          ) : (
-            <ul className="pmenu__list">
-              {humans.map((p) => {
-                const isSelf = p.id === self?.id;
-                const where = areaLabel(p.view, p.area);
-                return (
-                  <li key={p.id}>
-                    <span className="avatar" style={{ background: p.color, color: inkOn(p.color) }}>
-                      {initials(p.name)}
-                    </span>
-                    <span className="pmenu__text">
-                      <b>
-                        {p.name}
-                        {isSelf && <span className="muted"> (du)</span>}
-                      </b>
-                      <span className="small muted">
-                        {VIEW_LABEL[p.view]} · {where ?? "schaut sich um"}
-                      </span>
-                    </span>
-                    {p.view === view ? (
-                      <span className="pmenu__here">hier</span>
-                    ) : (
-                      <button
-                        className="btn btn--sm btn--ghost"
-                        onClick={() => {
-                          onShowView(p.view);
-                          setOpen(false);
-                        }}
-                      >
-                        Ansehen
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <p className="pmenu__label">{t("Team")}</p>
+          <ul className="pmenu__list pmenu__team">
+            {team.map((m) => (
+              <li key={m.id} data-member={m.name} className={m.online ? "" : "pmenu__off"}>
+                <Person m={m} size={30} />
+                <span className="pmenu__text">
+                  <b>
+                    {m.name}
+                    {m.me && <span className="muted"> {t("(du)")}</span>}
+                    {m.title && <span className="pmenu__title">{t(m.title)}</span>}
+                  </b>
+                  <span className="small muted">
+                    {m.online && m.activity ? t(m.activity, m.activityVars) : t("offline")}
+                  </span>
+                </span>
+                {m.me || !m.online ? null : isHere(m) ? (
+                  <span className="pmenu__here">
+                    <T k="hier" />
+                  </span>
+                ) : (
+                  <button className="btn btn--sm btn--ghost" onClick={() => follow(m)} title={t(TAB_LABEL[m.tab ?? "board"] ?? "Board")}>
+                    <T k="Ansehen" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
 
-          <p className="pmenu__label">Agenten</p>
+          <p className="pmenu__label">{t("Agenten")}</p>
           {busy.length === 0 ? (
-            <p className="small muted">Alle Agenten sind gerade frei.</p>
+            <p className="small muted">{t("Alle Agenten sind gerade frei.")}</p>
           ) : (
             <ul className="pmenu__list">
               {busy.map((a) => {
                 const node = ROLE_NODE[a.role];
-                const where = view === "backend" && node ? NODE_LABEL[node] : ELEMENT_LABEL[ROLE_ELEMENT[a.role]];
+                const where = view === "backend" && node ? nodeLabel(node) : elementLabel(ROLE_ELEMENT[a.role]);
                 return (
                   <li key={a.id}>
-                    <span className="role-dot" style={{ background: ROLES[a.role].color }}>
-                      <Icon name={ROLES[a.role].icon} size={14} />
-                    </span>
+                    <RoleIcon role={a.role} size={24} />
                     <span className="pmenu__text">
                       <b>{a.name}</b>
                       <span className="small muted">
-                        {a.step ?? AGENT_STATUS[a.status]} · {where}
+                        {a.step ?? t(AGENT_STATUS[a.status])}, {where}
                       </span>
                     </span>
                     <span
                       className={`pmenu__state pmenu__state--${a.status}`}
                       style={{ "--role": ROLES[a.role].color } as CSSProperties}
                     >
-                      {AGENT_STATUS[a.status]}
+                      <T k={AGENT_STATUS[a.status]} />
                     </span>
                   </li>
                 );
               })}
             </ul>
           )}
+
+          <p className="pmenu__live small muted">
+            <span className={`status status--${status}`}>
+              <span className="status__dot" />
+            </span>
+            {status === "online"
+              ? t("Live-Raum verbunden, {n}/{max} Fenster", { n: room.peers.length + 1, max })
+              : status === "full"
+                ? t("Raum voll, maximal {max} Personen.", { max })
+                : status === "connecting"
+                  ? t(STATUS_TEXT.connecting)
+                  : t("Keine Verbindung zum Live-Raum.")}
+          </p>
         </div>
       )}
     </div>

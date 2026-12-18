@@ -1,11 +1,11 @@
 // 2D pixel avatar: head and shoulders of the agent's (or person's) pixel character on a tinted tile.
 // Agents wear their role color and role item; humans get a neutral tile.
 import { memo, type CSSProperties } from "react";
+import { useT } from "../lib/i18n";
 import { ROLES } from "../lib/roles";
 import { useStore } from "../lib/store";
 import type { Agent, Role } from "../lib/types";
 import { CharacterBust, seedOf } from "./sprites/Character";
-import { shade } from "./sprites/pixelArt";
 
 interface Props {
   agent: Pick<Agent, "id" | "role" | "avatar" | "name">;
@@ -15,9 +15,10 @@ interface Props {
 
 /** Tile colors: tinted with the role color for agents, neutral for humans. */
 export function avatarTile(role?: Role): { background: string; borderColor: string } {
-  if (!role) return { background: "#efede8", borderColor: "#d9d5cc" };
+  if (!role) return { background: "var(--person-bg)", borderColor: "var(--person-border)" };
   const color = ROLES[role].color;
-  return { background: shade(color, 0.85), borderColor: shade(color, 0.6) };
+  // mixed with the surface token so the tint follows light and dark mode
+  return { background: `color-mix(in srgb, ${color} 15%, var(--surface))`, borderColor: `color-mix(in srgb, ${color} 40%, var(--surface))` };
 }
 
 function tile(size: number, role?: Role): CSSProperties {
@@ -26,9 +27,10 @@ function tile(size: number, role?: Role): CSSProperties {
 
 /** Pixel avatar on a tinted tile. Deterministic for the same agent. */
 export const AgentAvatar = memo(function AgentAvatar({ agent, size = 32, className }: Props) {
+  const t = useT();
   const seed = agent.avatar ?? seedOf(agent.id);
   return (
-    <span className={`agent-avatar ${className ?? ""}`} style={tile(size, agent.role)} title={`${agent.name} · ${ROLES[agent.role].label}`}>
+    <span className={`agent-avatar ${className ?? ""}`} style={tile(size, agent.role)} title={`${agent.name}, ${t(ROLES[agent.role].label)}`}>
       <CharacterBust seed={seed} role={agent.role} size={Math.round(size * 0.9)} />
     </span>
   );

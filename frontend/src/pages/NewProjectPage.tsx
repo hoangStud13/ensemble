@@ -1,15 +1,19 @@
 import { compileWiki } from "../features/brain/ontology";
+import { T } from "../components/T";
 import { mockConnector } from "../demo/mockConnector";
-import { useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Icon } from "../components/Icon";
+import { RoleIcon } from "../components/RoleIcon";
 import { Topbar } from "../components/Topbar";
 import { buildAgents, newAgent, planTickets, suggestTeam, uid } from "../lib/plan";
 import { AvatarPicker } from "../components/AvatarPicker";
 import { BrandIcon } from "../components/BrandIcon";
+import { McpSettings, SettingsGlyph, defaultMcpConfig } from "../components/McpSettings";
 import { CONNECTORS, PRIORITIES, ROLES, ROLE_ORDER } from "../lib/roles";
+import { translate, useT } from "../lib/i18n";
 import { navigate } from "../lib/router";
 import { logEntry, useStore } from "../lib/store";
-import type { Agent, BrainDoc, ConnectorId, Priority, Project, Role, Source, Ticket } from "../lib/types";
+import type { Agent, BrainDoc, ConnectorId, McpConfig, Priority, Project, Role, Source, Ticket } from "../lib/types";
 import "./new-project.css";
 
 const STEPS = ["Projekt & Wissen", "Agententeam", "Planung"];
@@ -22,7 +26,13 @@ const keyPrefix = (name: string) => name.replace(/[^A-Za-zÄÖÜäöü]/g, "").s
 
 export function NewProjectPage() {
   const { addProject } = useStore();
+  const t = useT();
   const [step, setStep] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  // every step starts at the top
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [step]);
 
   // Step 1: project and Second Brain
   const [name, setName] = useState("");
@@ -31,6 +41,8 @@ export function NewProjectPage() {
   const [sources, setSources] = useState<Source[]>([]);
   const [brain, setBrain] = useState<BrainDoc[]>([]);
   const [connecting, setConnecting] = useState<ConnectorId[]>([]);
+  const [configs, setConfigs] = useState<Partial<Record<ConnectorId, McpConfig>>>({});
+  const [configuring, setConfiguring] = useState<ConnectorId | null>(null);
   const [notes, setNotes] = useState("");
   const [dragging, setDragging] = useState(false);
 
@@ -60,7 +72,7 @@ export function NewProjectPage() {
     setConnecting((c) => [...c, id]);
     setTimeout(() => {
       const { source, doc } = mockConnector(id);
-      setSources((s) => [...s, source]);
+      setSources((s) => [...s, { ...source, config: configs[id] }]);
       setBrain((b) => [...b, doc]);
       setConnecting((c) => c.filter((x) => x !== id));
     }, 900);
@@ -71,7 +83,7 @@ export function NewProjectPage() {
     for (const file of files) {
       const content = TEXT_TYPES.includes(ext(file.name))
         ? await file.text()
-        : `[${file.name}: Inhalt wird später vom Backend extrahiert]`;
+        : translate("[{name}: Inhalt wird später vom Backend extrahiert]", { name: file.name });
       const source: Source = { id: uid(), kind: "upload", name: file.name, docs: 1 };
       setSources((s) => [...s, source]);
       setBrain((b) => [...b, { id: uid(), title: /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.name.replace(/\.md$/i, ""), path: file.name, content, sourceId: source.id }]);
@@ -87,7 +99,7 @@ export function NewProjectPage() {
   function addNotes() {
     const text = notes.trim();
     if (!text) return;
-    const source: Source = { id: uid(), kind: "text", name: "Eigene Beschreibung", docs: 1 };
+    const source: Source = { id: uid(), kind: "text", name: translate("Eigene Beschreibung"), docs: 1 };
     const firstLine = text.split("\n")[0]!;
     setSources((s) => [...s, source]);
     setBrain((b) => [
@@ -134,17 +146,17 @@ export function NewProjectPage() {
   }
 
   function updateTicket(id: string, patch: Partial<Ticket>) {
-    setTickets((ts) => ts && ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    setTickets((ts) => ts && ts.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   }
 
   function deleteTicket(id: string) {
-    setTickets((ts) => ts && ts.filter((t) => t.id !== id).map((t) => ({ ...t, dependsOn: t.dependsOn.filter((d) => d !== id) })));
+    setTickets((ts) => ts && ts.filter((x) => x.id !== id).map((x) => ({ ...x, dependsOn: x.dependsOn.filter((d) => d !== id) })));
   }
 
   function addTicket() {
     const title = draftTitle.trim();
     if (!title || !tickets) return;
-    const next = Math.max(0, ...tickets.map((t) => Number(t.key.split("-").pop()) || 0)) + 1;
+    const next = Math.max(0, ...tickets.map((x) => Number(x.key.split("-").pop()) || 0)) + 1;
     const ticket: Ticket = {
       id: uid(),
       key: `${keyPrefix(name)}-${next}`,
@@ -162,12 +174,12 @@ export function NewProjectPage() {
 
   function start() {
     if (!tickets) return;
-    const agents = (crew.length ? crew : buildAgents(counts)).map((a) => ({ ...a, name: a.name.trim() || ROLES[a.role].label }));
-    const finalTickets = tickets.map((t) => {
-      const agent = agents.find((a) => a.role === t.role);
-      return autoAssign && agent ? { ...t, assignee: { kind: "agent" as const, id: agent.id } } : t;
+    const agents = (crew.length ? crew : buildAgents(counts)).map((a) => ({ ...a, name: a.name.trim() || translate(ROLES[a.role].label) }));
+    const finalTickets = tickets.map((x) => {
+      const agent = agents.find((a) => a.role === x.role);
+      return autoAssign && agent ? { ...x, assignee: { kind: "agent" as const, id: agent.id } } : x;
     });
-    const planned = tickets.filter((t) => t.createdBy === "pm").length;
+    const planned = tickets.filter((x) => x.createdBy === "pm").length;
     const pmName = agents.find((a) => a.role === "pm")?.name ?? "PM";
     const project: Project = {
       id: uid(),
@@ -181,32 +193,38 @@ export function NewProjectPage() {
       members: [],
       tickets: finalTickets,
       questions: [],
-      log: [logEntry(pmName, `${pmName} hat ${planned} Tickets geplant`, "agent")],
+      log: [logEntry(pmName, translate("{name} hat {n} Tickets geplant", { name: pmName, n: planned }), "agent")],
       customer: [],
     };
     addProject(project);
     navigate(`/p/${project.id}/board`);
   }
 
-  const sourceName = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId)?.name ?? "Manuell";
-  const sourceKind = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId)?.kind;
-  const ticketKey = (id: string) => tickets?.find((t) => t.id === id)?.key;
+  const sourceName = (doc: BrainDoc) => {
+    const src = sources.find((s) => s.id === doc.sourceId);
+    if (src?.connector) return t(CONNECTORS[src.connector].label);
+    if (src?.kind === "text") return t("Eigene Beschreibung");
+    return src?.name ?? t("Manuell");
+  };
+  const sourceOf = (doc: BrainDoc) => sources.find((s) => s.id === doc.sourceId);
+  const sourceKind = (doc: BrainDoc) => sourceOf(doc)?.kind;
+  const ticketKey = (id: string) => tickets?.find((x) => x.id === id)?.key;
   const totalAgents = ROLE_ORDER.reduce((n, r) => n + counts[r], 0);
 
   return (
     <div className="page">
       <Topbar>
-        <span className="topbar__project">Neues Projekt</span>
+        <span className="topbar__project"><T k="Neues Projekt" /></span>
       </Topbar>
-      <div className="workspace">
+      <div className="workspace" ref={scroller}>
         <main className="container np">
           <div className="page-head">
             <div>
-              <h1>Neues Projekt anlegen</h1>
-              <p className="muted">Wissen sammeln, Agententeam wählen, Tickets planen lassen.</p>
+              <h1>{t("Neues Projekt anlegen")}</h1>
+              <p className="muted">{t("Wissen sammeln, Agententeam wählen, Tickets planen lassen.")}</p>
             </div>
             <button className="btn btn--ghost" onClick={() => navigate("/projects")}>
-              Abbrechen
+              <T k="Abbrechen" />
             </button>
           </div>
 
@@ -215,7 +233,7 @@ export function NewProjectPage() {
               <li key={label} className={`np-step${i === step ? " np-step--active" : ""}${i < step ? " np-step--done" : ""}`}>
                 <button disabled={i >= step} onClick={() => setStep(i)}>
                   <span className="np-step__num">{i < step ? <Icon name="check_circle" size={16} /> : i + 1}</span>
-                  {label}
+                  <T k={label} />
                 </button>
               </li>
             ))}
@@ -224,14 +242,14 @@ export function NewProjectPage() {
           {step === 0 && (
             <div className="np-body">
               <section className="card np-section">
-                <h2>Projekt</h2>
+                <h2>{t("Projekt")}</h2>
                 <div className="np-grid">
                   <label className="field">
-                    Projektname *
+                    {t("Projektname")} *
                     <input
                       value={name}
                       autoFocus
-                      placeholder="z. B. Bistro Wien Reservierung"
+                      placeholder={t("z. B. Bistro Wien Reservierung")}
                       onChange={(e) => {
                         setName(e.target.value);
                         setTickets(null);
@@ -239,15 +257,15 @@ export function NewProjectPage() {
                     />
                   </label>
                   <label className="field">
-                    Kunde
-                    <input value={client} placeholder="z. B. Bistro Wien GmbH" onChange={(e) => setClient(e.target.value)} />
+                    {t("Kunde")}
+                    <input value={client} placeholder={t("z. B. Bistro Wien GmbH")} onChange={(e) => setClient(e.target.value)} />
                   </label>
                 </div>
                 <label className="field">
-                  Beschreibung
+                  {t("Beschreibung")}
                   <textarea
                     value={description}
-                    placeholder="Was soll gebaut werden? Ziele, Nutzer, wichtige Regeln…"
+                    placeholder={t("Was soll gebaut werden? Ziele, Nutzer, wichtige Regeln…")}
                     onChange={(e) => setDescription(e.target.value)}
                   />
                 </label>
@@ -255,12 +273,13 @@ export function NewProjectPage() {
 
               <section className="card np-section">
                 <div>
-                  <h2>Quellen für das Second Brain</h2>
-                  <p className="muted np-lead">Alles, was hier landet, steht allen Agenten als Projektwissen zur Verfügung.</p>
+                  <h2>{t("Quellen für das Second Brain")}</h2>
+                  <p className="muted np-lead">{t("Alles, was hier landet, steht allen Agenten als Projektwissen zur Verfügung.")}</p>
                 </div>
 
                 <h3 className="np-sub">
-                  <Icon name="join" /> MCP-Connectoren · Beispieldaten aus Bistro Wien
+                  <Icon name="join" /> <T k="MCP-Connectoren" />
+                  <span className="muted small np-sub__note">{t("Beispieldaten aus Bistro Wien")}</span>
                 </h3>
                 <div className="np-connectors">
                   {(Object.keys(CONNECTORS) as ConnectorId[]).map((id) => {
@@ -268,30 +287,55 @@ export function NewProjectPage() {
                     const src = connectedSource(id);
                     const busy = connecting.includes(id);
                     return (
-                      <button
-                        key={id}
-                        className={`np-connector${src ? " np-connector--on" : ""}`}
-                        onClick={() => toggleConnector(id)}
-                        disabled={busy}
-                        title={src ? "Klicken zum Trennen" : "Beispiel laden"}
-                      >
-                        <BrandIcon id={id} size={22} />
-                        <span className="np-connector__text">
-                          <strong>{c.label}</strong>
-                          <span className="muted small">{c.hint}</span>
-                        </span>
-                        <span className={`badge${src ? " badge--ok" : ""}`}>
-                          {busy ? "lade…" : src ? `Demo geladen` : "Beispiel laden"}
-                        </span>
-                      </button>
+                      <div key={id} className={`np-connector${src ? " np-connector--on" : ""}${busy ? " np-connector--busy" : ""}`}>
+                        <button
+                          className="np-connector__main"
+                          onClick={() => toggleConnector(id)}
+                          disabled={busy}
+                          aria-busy={busy}
+                          title={src ? t("Klicken zum Trennen") : t("Beispiel laden")}
+                        >
+                          <BrandIcon id={id} size={22} />
+                          <span className="np-connector__text">
+                            <strong>
+                              <T k={c.label} />
+                            </strong>
+                            <span className="muted small np-connector__hint">{configs[id]?.scope || <T k={c.hint} />}</span>
+                          </span>
+                          <span className={`badge${src ? " badge--ok" : ""}`}>
+                            {busy && <span className="spinner" aria-hidden="true" />}
+                            <T k={busy ? "Verbinde" : src ? "Verbunden" : "Verbinden"} />
+                          </span>
+                        </button>
+                        <button
+                          className="np-connector__cfg"
+                          onClick={() => setConfiguring(id)}
+                          aria-label={t("{name} konfigurieren", { name: t(c.label) })}
+                          title={t("Einstellungen")}
+                        >
+                          <SettingsGlyph />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
+                {configuring && (
+                  <McpSettings
+                    id={configuring}
+                    config={configs[configuring] ?? defaultMcpConfig()}
+                    onClose={() => setConfiguring(null)}
+                    onSave={(config) => {
+                      setConfigs((all) => ({ ...all, [configuring]: config }));
+                      setSources((all) => all.map((x) => (x.connector === configuring ? { ...x, config } : x)));
+                      setConfiguring(null);
+                    }}
+                  />
+                )}
 
                 <div className="np-grid">
                   <div>
                     <h3 className="np-sub">
-                      <Icon name="arrow_upload_progress" /> Dateien hochladen
+                      <Icon name="arrow_upload_progress" /> <T k="Dateien hochladen" />
                     </h3>
                     <label
                       className={`np-drop${dragging ? " np-drop--over" : ""}`}
@@ -304,7 +348,7 @@ export function NewProjectPage() {
                     >
                       <Icon name="attach_file" size={26} />
                       <span>
-                        Dateien hierher ziehen oder <u>auswählen</u>
+                        {t("Dateien hierher ziehen oder")} <u>{t("auswählen")}</u>
                       </span>
                       <span className="muted small">.md, .txt, .pdf, .eml</span>
                       <input
@@ -320,17 +364,17 @@ export function NewProjectPage() {
                   </div>
                   <div className="np-notes">
                     <h3 className="np-sub">
-                      <Icon name="ink_pen" /> Selbst beschreiben
+                      <Icon name="ink_pen" /> <T k="Selbst beschreiben" />
                     </h3>
                     <label className="field">
                       <textarea
                         value={notes}
-                        placeholder="Regeln, Beschlüsse, Kontext… z. B. „Ab 13 Gästen Telefonnummer anzeigen.“"
+                        placeholder={t("Regeln, Beschlüsse, Kontext… z. B. „Ab 13 Gästen Telefonnummer anzeigen.“")}
                         onChange={(e) => setNotes(e.target.value)}
                       />
                     </label>
                     <button className="btn btn--sm" disabled={!notes.trim()} onClick={addNotes}>
-                      + Als Notiz übernehmen
+                      + <T k="Als Notiz übernehmen" />
                     </button>
                   </div>
                 </div>
@@ -341,19 +385,27 @@ export function NewProjectPage() {
                   <h2>
                     <Icon name="cognition" /> Second Brain
                   </h2>
-                  <span className="badge">{brain.length} Einträge</span>
+                  <span className="badge">
+                    <T k={brain.length === 1 ? "{n} Eintrag" : "{n} Einträge"} vars={{ n: brain.length }} />
+                  </span>
                 </div>
                 {brain.length === 0 ? (
-                  <p className="muted np-empty">Noch keine Quellen. Verbinde einen Connector, lade Dateien hoch oder beschreibe das Projekt selbst.</p>
+                  <p className="muted np-empty">{t("Noch keine Quellen. Verbinde einen Connector, lade Dateien hoch oder beschreibe das Projekt selbst.")}</p>
                 ) : (
                   <ul className="np-list">
                     {brain.map((d) => (
                       <li key={d.id} className="np-list__item">
-                        <Icon name={sourceKind(d) === "mcp" ? "join" : sourceKind(d) === "upload" ? "attach_file" : "ink_pen"} />
+                        {sourceOf(d)?.connector ? (
+                          <BrandIcon id={sourceOf(d)!.connector!} size={22} />
+                        ) : (
+                          <span className="np-list__kind" title={sourceKind(d) === "upload" ? t("Hochgeladene Datei") : t("Eigene Notiz")}>
+                            <Icon name={sourceKind(d) === "upload" ? "attach_file" : "ink_pen"} size={18} />
+                          </span>
+                        )}
                         <span className="np-list__title">{d.title}</span>
                         <span className="muted small">{sourceName(d)}</span>
                         {sourceKind(d) !== "mcp" && (
-                          <button className="btn btn--ghost btn--sm" onClick={() => removeDoc(d)} aria-label="Entfernen">
+                          <button className="btn btn--ghost btn--sm" onClick={() => removeDoc(d)} aria-label={t("Entfernen")} title={t("Entfernen")}>
                             ×
                           </button>
                         )}
@@ -370,16 +422,18 @@ export function NewProjectPage() {
               <section className="card np-section">
                 <div className="row np-between">
                   <div>
-                    <h2>Software-Factory-Team</h2>
-                    <p className="muted np-lead">Standardteam aus PM, Frontend, Backend und QA. Die Anzahl kannst du anpassen.</p>
+                    <h2>{t("Software-Factory-Team")}</h2>
+                    <p className="muted np-lead">{t("Standardteam aus PM, Frontend, Backend und QA. Die Anzahl kannst du anpassen.")}</p>
                   </div>
-                  <span className="badge">{totalAgents} Agenten</span>
+                  <span className="badge">
+                    <T k="{n} Agenten" vars={{ n: totalAgents }} />
+                  </span>
                 </div>
                 {suggested && (
                   <div className="np-hint">
                     <Icon name="lightbulb" />
                     <div>
-                      <strong>Vorschlag anhand der Projektinformationen</strong>
+                      <strong>{t("Vorschlag anhand der Projektinformationen")}</strong>
                       <p className="muted">{teamReason(suggested)}</p>
                     </div>
                   </div>
@@ -389,26 +443,26 @@ export function NewProjectPage() {
                     const r = ROLES[role];
                     return (
                       <div key={role} className="np-role">
-                        <span className="role-dot np-role__icon" style={{ background: r.color }}>
-                          <Icon name={r.icon} size={18} />
-                        </span>
-                        <h3>{r.label}-Agent</h3>
-                        <p className="muted small">{r.duty}</p>
+                        <RoleIcon role={role} size={34} className="np-role__icon" />
+                        <h3>
+                          <T k="{role}-Agent" vars={{ role: r.label }} />
+                        </h3>
+                        <p className="muted small">{t(r.duty)}</p>
+                        {role === "pm" && <span className="muted small">{t("immer genau einer")}</span>}
                         <div className="np-counter">
-                          <button className="btn btn--sm" disabled={counts[role] <= 1} onClick={() => changeCount(role, -1)} aria-label="Weniger">
+                          <button className="btn btn--sm" disabled={counts[role] <= 1} onClick={() => changeCount(role, -1)} aria-label={t("Weniger")}>
                             −
                           </button>
-                          <span>{counts[role]}</span>
+                          <span className="np-counter__n">{counts[role]}</span>
                           <button
                             className="btn btn--sm"
                             disabled={counts[role] >= MAX_COUNT[role]}
                             onClick={() => changeCount(role, 1)}
-                            aria-label="Mehr"
+                            aria-label={t("Mehr")}
                           >
                             +
                           </button>
                         </div>
-                        {role === "pm" && <span className="muted small">immer genau einer</span>}
                       </div>
                     );
                   })}
@@ -417,8 +471,8 @@ export function NewProjectPage() {
 
               <section className="card np-section">
                 <div>
-                  <h2>Dein Team</h2>
-                  <p className="muted np-lead">Gib jedem Agenten einen Namen und wähle sein Aussehen. Beides kannst du später auf dem Board ändern.</p>
+                  <h2>{t("Dein Team")}</h2>
+                  <p className="muted np-lead">{t("Gib jedem Agenten einen Namen und wähle sein Aussehen. Beides kannst du später auf dem Board ändern.")}</p>
                 </div>
                 <div className="np-crew">
                   {ROLE_ORDER.flatMap((role) => crew.filter((a) => a.role === role)).map((a) => (
@@ -433,68 +487,77 @@ export function NewProjectPage() {
             <div className="np-body">
               {!tickets ? (
                 <section className="card np-section np-planning">
-                  <span className="role-dot np-pulse" style={{ background: ROLES.pm.color }}>
-                    <Icon name={ROLES.pm.icon} size={18} />
-                  </span>
-                  <strong>PM-Agent plant Tickets…</strong>
-                  <span className="muted">Liest das Second Brain und zerlegt das Projekt in Aufgaben.</span>
+                  <span className="spinner spinner--lg" aria-hidden="true" />
+                  <strong>{t("PM-Agent plant Tickets…")}</strong>
+                  <span className="muted">{t("Liest das Second Brain und zerlegt das Projekt in Aufgaben.")}</span>
                 </section>
               ) : (
                 <>
                   <section className="card np-section">
                     <div className="row np-between">
                       <div>
-                        <h2>Geplante Tickets</h2>
-                        <p className="muted np-lead">Vom PM-Agent vorgeschlagen. Prüfe Prioritäten, lösche oder ergänze Tickets.</p>
+                        <h2>{t("Geplante Tickets")}</h2>
+                        <p className="muted np-lead">{t("Vom PM-Agent vorgeschlagen. Prüfe Prioritäten, lösche oder ergänze Tickets.")}</p>
                       </div>
                       <label className="row np-check">
                         <input type="checkbox" checked={autoAssign} onChange={(e) => setAutoAssign(e.target.checked)} />
-                        Automatisch an Agenten zuweisen
+                        <T k="Automatisch an Agenten zuweisen" />
                       </label>
                     </div>
                     <table className="np-table">
                       <thead>
                         <tr>
-                          <th>Key</th>
-                          <th>Titel</th>
-                          <th>Rolle</th>
-                          <th>Priorität</th>
-                          <th>Abhängig von</th>
+                          <th>
+                            <T k="Key" />
+                          </th>
+                          <th>
+                            <T k="Titel" />
+                          </th>
+                          <th>
+                            <T k="Rolle" />
+                          </th>
+                          <th>
+                            <T k="Priorität" />
+                          </th>
+                          <th>
+                            <T k="Abhängig von" />
+                          </th>
                           <th />
                         </tr>
                       </thead>
                       <tbody>
-                        {tickets.map((t) => (
-                          <tr key={t.id}>
-                            <td className="np-key">{t.key}</td>
+                        {tickets.map((tk) => (
+                          <tr key={tk.id}>
+                            <td className="np-key">{tk.key}</td>
                             <td>
-                              {t.title}
-                              {t.createdBy === "user" && <span className="badge np-mine">manuell</span>}
+                              {tk.title}
+                              {tk.createdBy === "user" && <span className="badge np-mine">
+                                  <T k="manuell" />
+                                </span>}
                             </td>
                             <td>
                               <span className="row">
-                                <span className="role-dot" style={{ background: ROLES[t.role].color }}>
-                                  <Icon name={ROLES[t.role].icon} size={12} />
-                                </span>
-                                {ROLES[t.role].label}
+                                <RoleIcon role={tk.role} size={20} />
+                                <T k={ROLES[tk.role].label} />
                               </span>
                             </td>
                             <td>
                               <select
-                                className={`np-prio np-prio--${t.priority}`}
-                                value={t.priority}
-                                onChange={(e) => updateTicket(t.id, { priority: e.target.value as Priority })}
+                                className={`np-prio np-prio--${tk.priority}`}
+                                value={tk.priority}
+                                aria-label={t("Priorität")}
+                                onChange={(e) => updateTicket(tk.id, { priority: e.target.value as Priority })}
                               >
                                 {PRIORITIES.map((p) => (
                                   <option key={p} value={p}>
-                                    {p}
+                                    {t(p)}
                                   </option>
                                 ))}
                               </select>
                             </td>
-                            <td className="muted">{t.dependsOn.map(ticketKey).filter(Boolean).join(", ") || "–"}</td>
+                            <td className="muted">{tk.dependsOn.map(ticketKey).filter(Boolean).join(", ") || "–"}</td>
                             <td>
-                              <button className="btn btn--ghost btn--sm" onClick={() => deleteTicket(t.id)} aria-label="Ticket löschen">
+                              <button className="btn btn--ghost btn--sm" onClick={() => deleteTicket(tk.id)} aria-label={t("Ticket löschen")} title={t("Ticket löschen")}>
                                 ×
                               </button>
                             </td>
@@ -505,7 +568,7 @@ export function NewProjectPage() {
                   </section>
 
                   <section className="card np-section">
-                    <h3>Ticket manuell hinzufügen</h3>
+                    <h3>{t("Ticket manuell hinzufügen")}</h3>
                     <form
                       className="np-add"
                       onSubmit={(e) => {
@@ -514,31 +577,31 @@ export function NewProjectPage() {
                       }}
                     >
                       <label className="field np-add__title">
-                        Titel
-                        <input value={draftTitle} placeholder="z. B. Impressum-Seite ergänzen" onChange={(e) => setDraftTitle(e.target.value)} />
+                        <T k="Titel" />
+                        <input value={draftTitle} placeholder={t("z. B. Impressum-Seite ergänzen")} onChange={(e) => setDraftTitle(e.target.value)} />
                       </label>
                       <label className="field">
-                        Rolle
+                        <T k="Rolle" />
                         <select value={draftRole} onChange={(e) => setDraftRole(e.target.value as Role)}>
                           {ROLE_ORDER.map((r) => (
                             <option key={r} value={r}>
-                              {ROLES[r].label}
+                              {t(ROLES[r].label)}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label className="field">
-                        Priorität
+                        <T k="Priorität" />
                         <select value={draftPriority} onChange={(e) => setDraftPriority(e.target.value as Priority)}>
                           {PRIORITIES.map((p) => (
                             <option key={p} value={p}>
-                              {p}
+                              {t(p)}
                             </option>
                           ))}
                         </select>
                       </label>
                       <button className="btn" type="submit" disabled={!draftTitle.trim()}>
-                        + Hinzufügen
+                        + <T k="Hinzufügen" />
                       </button>
                     </form>
                   </section>
@@ -549,18 +612,18 @@ export function NewProjectPage() {
 
           <footer className="np-footer">
             <button className="btn" disabled={step === 0} onClick={() => setStep(step - 1)}>
-              Zurück
+              <T k="Zurück" />
             </button>
             <span className="muted small">
-              Schritt {step + 1} von {STEPS.length}
+              <T k="Schritt {n} von {total}" vars={{ n: step + 1, total: STEPS.length }} />
             </span>
             {step < 2 ? (
               <button className="btn btn--primary" disabled={!name.trim()} onClick={() => goTo(step + 1)}>
-                Weiter
+                <T k="Weiter" />
               </button>
             ) : (
               <button className="btn btn--ok" disabled={!tickets} onClick={start}>
-                <Icon name="bolt" /> Projekt starten
+                <Icon name="bolt" /> <T k="Projekt starten" />
               </button>
             )}
           </footer>
@@ -572,10 +635,10 @@ export function NewProjectPage() {
 
 function teamReason(team: Record<Role, number>): string {
   const parts: string[] = [];
-  if (team.frontend > 1) parts.push("viele Oberflächen-Themen erkannt, daher 2 Frontend-Agenten");
-  if (team.backend > 1) parts.push("viele Daten- und Schnittstellen-Themen erkannt, daher 2 Backend-Agenten");
-  if (team.qa > 1) parts.push("großer Umfang, daher ein zweiter QA-Agent");
-  if (parts.length === 0) return "Überschaubarer Umfang: das Standardteam mit je einem Agenten pro Rolle reicht.";
+  if (team.frontend > 1) parts.push(translate("viele Oberflächen-Themen erkannt, daher 2 Frontend-Agenten"));
+  if (team.backend > 1) parts.push(translate("viele Daten- und Schnittstellen-Themen erkannt, daher 2 Backend-Agenten"));
+  if (team.qa > 1) parts.push(translate("großer Umfang, daher ein zweiter QA-Agent"));
+  if (parts.length === 0) return translate("Überschaubarer Umfang: das Standardteam mit je einem Agenten pro Rolle reicht.");
   const text = parts.join("; ");
   return text[0]!.toUpperCase() + text.slice(1) + ".";
 }

@@ -16,6 +16,7 @@ interface Store extends State {
   logout: () => void;
   updateUser: (patch: Partial<User>) => void;
   addProject: (p: Project) => void;
+  deleteProject: (id: string) => void;
   updateProject: (id: string, fn: (p: Project) => Project) => void;
   resetDemo: () => void;
 }
@@ -52,6 +53,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     logout: () => setState((s) => ({ ...s, user: null })),
     updateUser: (patch) => setState((s) => (s.user ? { ...s, user: { ...s.user, ...patch } } : s)),
     addProject: (p) => setState((s) => ({ ...s, projects: [p, ...s.projects] })),
+    deleteProject: (id) => setState((s) => ({ ...s, projects: s.projects.filter((p) => p.id !== id) })),
     updateProject,
     resetDemo: () => setState((s) => ({ ...s, projects: [demoProject(), ...s.projects.filter((p) => p.id !== "bistro-wien")] })),
   };
