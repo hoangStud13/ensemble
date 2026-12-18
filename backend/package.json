@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "ensemble": "file:..",
     "ws": "^8.23.3"
   },
   "devDependencies": {

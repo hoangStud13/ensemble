@@ -1,0 +1,257 @@
+.orch {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 12px;
+  padding: 10px 20px 20px;
+  min-height: 0;
+}
+
+.orch__canvas {
+  position: relative;
+  min-height: 560px;
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.orch__edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.edge {
+  stroke: #cfcfca;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.edge--return {
+  stroke-dasharray: 4 4;
+  stroke: #e2e2de;
+}
+
+.edge.is-active {
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+  animation: edge-flow 0.9s linear infinite;
+}
+
+.edge--delegate.is-active,
+.edge--goal.is-active {
+  stroke: #6e56cf;
+}
+
+.edge--handoff.is-active {
+  stroke: var(--ok);
+}
+
+.edge--return.is-active {
+  stroke: var(--danger);
+}
+
+.edge--question,
+.edge--answer {
+  stroke: var(--warn);
+}
+
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+.edge-label {
+  position: absolute;
+  z-index: 2;
+  max-width: 220px;
+  padding: 3px 8px;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.edge-label--return {
+  border-color: #f3b5b7;
+  color: #a1262a;
+}
+
+.edge-label--question,
+.edge-label--answer {
+  border-color: #f5d48a;
+  background: #fff9e8;
+}
+
+.orch__node {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 230px;
+  padding: 10px 12px;
+  transform: translate(-50%, -50%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  transition: left 0.3s, top 0.3s;
+}
+
+.orch__node--lead {
+  width: 260px;
+  box-shadow: 0 0 0 4px rgb(110 86 207 / 0.12), var(--shadow);
+}
+
+.orch__node--human {
+  border-top-color: var(--accent);
+}
+
+.orch__node.agent--waiting {
+  box-shadow: 0 0 0 3px rgb(245 165 36 / 0.35), var(--shadow);
+}
+
+.orch__node.agent--blocked {
+  box-shadow: 0 0 0 3px rgb(229 72 77 / 0.35), var(--shadow);
+}
+
+.orch__human-dot {
+  background: var(--accent);
+}
+
+.orch__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orch__tag {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #efebfb;
+  color: #4b3a9c;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.orch__task {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.orch__step {
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.orch__legend {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  background: rgb(255 255 255 / 0.9);
+  border-radius: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.orch__legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lg {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2.5px solid;
+}
+
+.lg--delegate {
+  border-color: #6e56cf;
+}
+
+.lg--handoff {
+  border-color: var(--ok);
+}
+
+.lg--return {
+  border-color: var(--danger);
+  border-top-style: dashed;
+}
+
+.lg--question {
+  border-color: var(--warn);
+}
+
+.orch__feed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.orch__feed ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.msg--new {
+  border-color: #b9e2c9;
+  background: #f3fbf6;
+}
+
+.msg__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+}
+
+.msg__text {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1280px) {
+  .orch {
+    grid-template-columns: 1fr;
+  }
+}

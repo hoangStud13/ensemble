@@ -1,0 +1,157 @@
+.log {
+  --log-freigabe: var(--ok);
+  --log-antwort: #6e56cf;
+  --log-zuweisung: #0090ff;
+  --log-agent: var(--muted);
+  --log-kunde: var(--warn);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.log__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.log__header p {
+  margin: 0;
+}
+
+.log__stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.log__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.log__stat strong {
+  font-size: 20px;
+}
+
+.log__stat--freigabe strong {
+  color: var(--log-freigabe);
+}
+
+.log__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.log__chip:hover {
+  color: var(--text);
+}
+
+.log__chip--active,
+.log__chip--active:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.log__timeline {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log__timeline::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 15px;
+  width: 2px;
+  background: var(--border);
+}
+
+.log__entry {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.log__icon {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--log-agent);
+  color: #fff;
+}
+
+.log__entry--freigabe .log__icon {
+  background: var(--log-freigabe);
+}
+
+.log__entry--antwort .log__icon {
+  background: var(--log-antwort);
+}
+
+.log__entry--zuweisung .log__icon {
+  background: var(--log-zuweisung);
+}
+
+.log__entry--kunde .log__icon {
+  background: var(--log-kunde);
+}
+
+.log__body {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  line-height: 1.5;
+}
+
+.log__entry--freigabe .log__body {
+  border-color: #a7dcbc;
+  background: #f3fbf6;
+}
+
+.log__empty {
+  padding: 40px 0;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .log__stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

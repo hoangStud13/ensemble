@@ -1,0 +1,154 @@
+.customer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.customer__feed,
+.customer__side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.customer__side {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+}
+
+.customer__header p {
+  margin: 0;
+}
+
+.customer__msg {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+}
+
+.customer__msg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.customer__msg-head .badge {
+  margin-left: auto;
+}
+
+.customer__avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.customer__text {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+  border-radius: 0 8px 8px 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.customer__thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  animation: customer-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes customer-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.customer__reply {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.customer__impact {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #f3dfa8;
+  border-radius: 8px;
+  background: #fffaeb;
+  color: #6b4a00;
+  line-height: 1.5;
+}
+
+.customer__impact > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.customer__draft {
+  min-height: 150px !important;
+  line-height: 1.55;
+}
+
+.customer__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.customer__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.customer__check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ok);
+}
+
+.customer__side-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.customer__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.customer__offer {
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .customer {
+    grid-template-columns: 1fr;
+  }
+
+  .customer__side {
+    position: static;
+  }
+}

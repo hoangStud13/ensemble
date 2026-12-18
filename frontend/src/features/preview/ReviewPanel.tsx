@@ -1,0 +1,164 @@
+import { useState } from "react";
+import { Icon } from "../../components/Icon";
+import { logEntry } from "../../lib/store";
+import type { TabProps } from "../../pages/WorkspacePage";
+import { MODE_LABEL, TEST_CASES, bookingMode } from "./rule";
+import { userTicket } from "./ticket";
+
+const DIFF = `--- a/src/booking/rule.ts
++++ b/src/booking/rule.ts
+@@ -1,9 +1,13 @@
+ export type BookingMode = "direct" | "request" | "phone";
+ 
++export const DIRECT_MAX = 6;
++export const REQUEST_MAX = 12;
++
+ export function bookingMode(guests: number): BookingMode {
+-  if (guests < 6) return "direct";
+-  return "request";
++  if (guests <= DIRECT_MAX) return "direct";
++  if (guests <= REQUEST_MAX) return "request";
++  return "phone";
+ }`;
+
+function time(at: number): string {
+  return new Date(at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** F09: tests, diff and the human approval of the preview. */
+export function ReviewPanel({ project, update, me }: TabProps) {
+  const [tab, setTab] = useState<"tests" | "diff">("tests");
+  const [approved, setApproved] = useState<{ by: string; at: number } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const [sentKey, setSentKey] = useState("");
+
+  const results = TEST_CASES.map((c) => {
+    const actual = bookingMode(c.guests);
+    return { ...c, actual, pass: actual === c.expected };
+  });
+  const passed = results.filter((r) => r.pass).length;
+
+  const approve = () => {
+    const at = Date.now();
+    setApproved({ by: me, at });
+    setSentKey("");
+    update((p) => ({ ...p, log: [...p.log, logEntry(me, `${me} hat die Vorschau freigegeben`, "freigabe")] }));
+  };
+
+  const requestFix = () => {
+    const t = userTicket(project, `Korrektur: ${reason.trim().slice(0, 60)}`, `Korrektur aus der Abnahme der Vorschau.\n\n${reason.trim()}`);
+    update((p) => ({
+      ...p,
+      tickets: [...p.tickets, t],
+      log: [...p.log, logEntry(me, `${me} hat eine Korrektur angefordert (${t.key})`, "freigabe")],
+    }));
+    setSentKey(t.key);
+    setApproved(null);
+    setAsking(false);
+    setReason("");
+  };
+
+  return (
+    <section className="card review">
+      <header className="review__head">
+        <h3>Abnahme</h3>
+        <span className={`badge ${passed === results.length ? "badge--ok" : "badge--danger"}`}>
+          {passed}/{results.length} Tests grün
+        </span>
+      </header>
+
+      <div className="seg">
+        <button className={tab === "tests" ? "seg--on" : ""} onClick={() => setTab("tests")}>
+          <Icon name="bug_report" size={15} /> Tests
+        </button>
+        <button className={tab === "diff" ? "seg--on" : ""} onClick={() => setTab("diff")}>
+          <Icon name="account_tree" size={15} /> Diff
+        </button>
+      </div>
+
+      {tab === "tests" ? (
+        <ul className="tests">
+          {results.map((r) => (
+            <li key={r.guests} className={r.pass ? "tests--pass" : "tests--fail"}>
+              <span className="tests__icon">{r.pass ? "✓" : "✗"}</span>
+              <span className="tests__name">
+                {r.guests} {r.guests === 1 ? "Gast" : "Gäste"} → {MODE_LABEL[r.expected]}
+                {r.note && <span className="tests__note">{r.note}</span>}
+              </span>
+              {!r.pass && <span className="small">ist: {MODE_LABEL[r.actual]}</span>}
+            </li>
+          ))}
+          <li className="tests__file small muted">tests/booking.spec.ts · live gegen rule.ts ausgeführt</li>
+        </ul>
+      ) : (
+        <pre className="diff">
+          {DIFF.split("\n").map((line, i) => {
+            const cls = line.startsWith("@@")
+              ? "diff--hunk"
+              : line.startsWith("+++") || line.startsWith("---")
+                ? "diff--file"
+                : line.startsWith("+")
+                  ? "diff--add"
+                  : line.startsWith("-")
+                    ? "diff--del"
+                    : "";
+            return (
+              <div key={i} className={cls}>
+                {line || " "}
+              </div>
+            );
+          })}
+        </pre>
+      )}
+
+      {approved && (
+        <div className="review__ok">
+          <Icon name="check_circle" size={18} />
+          <span>
+            Freigegeben von <b>{approved.by}</b> um {time(approved.at)} Uhr
+          </span>
+        </div>
+      )}
+      {sentKey && (
+        <div className="review__fix">
+          <Icon name="flag" size={18} />
+          <span>
+            Korrektur als <b>{sentKey}</b> im Backlog angelegt
+          </span>
+        </div>
+      )}
+
+      {asking ? (
+        <div className="review__ask">
+          <div className="field">
+            <textarea
+              autoFocus
+              rows={3}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Was muss korrigiert werden?"
+            />
+          </div>
+          <div className="row">
+            <button className="btn btn--sm btn--ghost" onClick={() => setAsking(false)}>
+              Abbrechen
+            </button>
+            <button className="btn btn--sm btn--primary" disabled={!reason.trim()} onClick={requestFix}>
+              Korrektur senden
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="review__actions">
+          <button className="btn btn--ok" onClick={approve} disabled={!!approved}>
+            <Icon name="check_circle" size={16} /> Freigeben
+          </button>
+          <button className="btn" onClick={() => setAsking(true)}>
+            <Icon name="autorenew" size={16} /> Korrektur anfordern
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
