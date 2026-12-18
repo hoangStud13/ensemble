@@ -5,3 +5,10 @@ dist/
 *.log
 .elasticbeanstalk/
 .claude
+.venv/
+__pycache__/
+.certs/
+*.key
+*.pem
+*.pfx
+.env.*.local
