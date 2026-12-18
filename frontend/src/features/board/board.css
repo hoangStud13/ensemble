@@ -539,10 +539,15 @@
   gap: 6px;
 }
 
-.question__option {
+/* Two classes, so this wins over .btn (nowrap, centred) whatever order the stylesheets load in. */
+.question__options .question__option {
   justify-content: flex-start;
+  min-width: 0;
+  height: auto;
   white-space: normal;
+  overflow-wrap: anywhere;
   text-align: left;
+  line-height: 1.35;
 }
 
 .question__option:hover {
