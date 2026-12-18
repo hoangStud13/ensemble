@@ -46,8 +46,8 @@ Mindestens zwei Menschen arbeiten mit ihren KI-Agenten gleichzeitig am selben Ku
 ### F01 · Second Brain (A)
 Alle Agenten nutzen dieselben Markdown-Dateien, Projektregeln und Beschlüsse. Das Team ergänzt E-Mails und Meetingnotizen per Upload oder MCP.
 - [x] Projektwissen liegt als Markdown im Projekt, mit Beispieldaten
-- [ ] Alle Agenten lesen dieselbe Quelle
-- [ ] Bestätigte Entscheidungen (aus F07) werden hier gespeichert
+- [x] Alle Agenten lesen dieselbe Quelle
+- [x] Bestätigte Entscheidungen (aus F07) werden hier gespeichert
 
 ### F02 · Agententeam (B)
 Der PM-Agent plant die Arbeit. Frontend und Backend setzen sie um. Der QA-Agent prüft das Ergebnis anhand der vereinbarten Kriterien.
@@ -95,7 +95,7 @@ Das Team probiert die geänderte Anwendung aus, vergleicht den Code und prüft d
 ### F10 · Kundenkommunikation und Angebote (A, D)
 Der PM-Agent vergleicht neue Wünsche mit dem Angebot und entwirft eine Antwort. Vor dem Versand prüft ein Mensch Umfang und Kosten.
 - [x] Kundennachricht und Angebot liegen im Projekt
-- [ ] PM-Agent entwirft Antwort
+- [x] PM-Agent entwirft Antwort
 - [x] Mensch prüft Umfang und Kosten vor dem Versand
 
 ---

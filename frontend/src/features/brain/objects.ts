@@ -24,7 +24,7 @@ function plain(text: string) {
 function objectFor(page: ParsedDoc, lang: Lang): ObjectNode {
   const translate = (de: string) => translateTo(lang, de);
   const { doc, metadata, body } = page;
-  const answer = doc.decision && /^\*\*Antwort:\*\*\s*(.+)$/m.exec(body)?.[1];
+  const answer = doc.decision && /^\*\*(?:Antwort|Answer):\*\*\s*(.+)$/m.exec(body)?.[1];
   const message = doc.id.startsWith("mail-") && plain(body).match(/^[^?]+\?/)?.[0];
   const summary = typeof metadata.description === "string" ? metadata.description : "";
   const detail = summary || page.props.find(([k]) => ["rolle", "datum", "frist"].includes(k))?.[1]

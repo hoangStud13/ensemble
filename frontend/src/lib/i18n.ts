@@ -7,12 +7,12 @@ export type Lang = "de" | "en";
 
 const KEY = "ensemble:lang";
 const listeners = new Set<() => void>();
-let lang: Lang = localStorage.getItem(KEY) === "en" ? "en" : "de";
-document.documentElement.lang = lang;
+let lang: Lang = typeof window !== "undefined" && localStorage.getItem(KEY) === "en" ? "en" : "de";
+if (typeof document !== "undefined") document.documentElement.lang = lang;
 
 /** German keys without an English entry, collected so the e2e tests can list them. */
 const missing = new Set<string>();
-(window as unknown as { __i18nMissing: Set<string> }).__i18nMissing = missing;
+if (typeof window !== "undefined") (window as unknown as { __i18nMissing: Set<string> }).__i18nMissing = missing;
 
 export function getLang(): Lang {
   return lang;
