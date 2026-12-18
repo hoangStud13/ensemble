@@ -261,6 +261,7 @@ export function createBuildApi(store: ProjectStore, runner: BuildRunner) {
       const action = parts[3] ?? "";
       if (!isProjectId(id) || parts.length !== 4) throw new HttpError(404, "Nicht gefunden.");
       if (req.method === "GET" && action === "stream") await stream(id, url, req, res);
+      else if (req.method === "GET" && action === "state") json(res, 200, store.view(await loaded(id)));
       else if (req.method === "GET" && action === "brain") {
         await loaded(id);
         json(res, 200, await store.readBrain(id));

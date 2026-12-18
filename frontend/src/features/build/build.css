@@ -1,0 +1,90 @@
+.bbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.bbar__chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bbar__chip--building {
+  background: #fdf0d5;
+  color: #7a4b00;
+}
+
+.bbar__chip--review {
+  background: #e1e7fd;
+  color: #24409c;
+}
+
+.bbar__chip--approved {
+  background: #dff3e7;
+  color: #18603d;
+}
+
+.bbar__chip--off {
+  color: var(--muted);
+}
+
+.bbar__text {
+  flex: 1 1 260px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.bbar__steps {
+  display: flex;
+  gap: 6px;
+}
+
+.bbar__step {
+  padding: 2px 9px;
+  border: 2px solid;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bbar__step--working {
+  background: var(--text);
+  border-color: var(--text) !important;
+  color: #fff;
+}
+
+.bbar__step--done {
+  color: var(--text);
+}
+
+.bbar__step--done::before {
+  content: "✓ ";
+}
+
+.bbar__mode {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bbar__error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-weight: 600;
+}

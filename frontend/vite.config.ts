@@ -7,6 +7,9 @@ export default defineConfig({
     proxy: {
       // Same path as in production, where the backend serves page and WebSocket together.
       "/ws": { target: "ws://localhost:8787", ws: true },
+      // Build flow: project state, actions and the built sites
+      "/api": { target: "http://localhost:8787" },
+      "/sites": { target: "http://localhost:8787" },
     },
   },
 });

@@ -19,13 +19,14 @@ import {
 } from "./logic";
 import { Orchestrator, TaskPool } from "./Orchestrator";
 import { TicketDialog } from "./TicketDialog";
+import { isServerDriven, useBuild } from "../../lib/build";
 import { useLiveAgents } from "./useLiveAgents";
 
 type View = "kanban" | "orchestrator";
 const QUESTIONS_KEY = "ensemble:questions-open";
 
 export function BoardView({ project, update, me }: TabProps) {
-  useLiveAgents(update);
+  useLiveAgents(update, !isServerDriven(useBuild()));
   const [editing, setEditing] = useState<Ticket | null>(null);
   const [view, setView] = useState<View>("kanban");
   const [questionsOpen, setQuestionsOpen] = useState(() => localStorage.getItem(QUESTIONS_KEY) !== "0");

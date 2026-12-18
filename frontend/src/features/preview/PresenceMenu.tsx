@@ -1,10 +1,41 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { BuildState } from "../../../../shared/build";
 import { Glyph } from "./glyphs";
-import { ONLINE, PEOPLE, PRESENCE, ROOM_MAX, type Person } from "./mock";
 
 export type View = "frontend" | "backend";
 
-export function Avatar({ p, size, ring }: { p: Person; size: number; ring?: string }) {
+export interface Face {
+  name: string;
+  initials: string;
+  color: string;
+  /** Text colour on top of `color` */
+  ink: string;
+}
+
+const COLORS: [string, string][] = [
+  ["#F76B15", "#18181B"],
+  ["#3E63DD", "#fff"],
+  ["#30A46C", "#18181B"],
+  ["#D6409F", "#18181B"],
+  ["#8E4EC6", "#fff"],
+  ["#12A594", "#18181B"],
+];
+
+/** A stable colour per name, so a person looks the same on every laptop. */
+export function faceOf(name: string): Face {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const [color, ink] = COLORS[hash % COLORS.length]!;
+  const initials = name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  return { name, initials: initials || "?", color, ink };
+}
+
+export function Avatar({ p, size, ring }: { p: Pick<Face, "initials" | "color" | "ink">; size: number; ring?: string }) {
   return (
     <span
       className="ws-av"
@@ -22,10 +53,9 @@ export function Avatar({ p, size, ring }: { p: Person; size: number; ring?: stri
   );
 }
 
-/** Top-right presence button of the frontend view with the "Wer arbeitet woran" list. */
-export function PresenceMenu({ onShowView }: { onShowView: (view: View) => void }) {
-  // Open at first, as in the design.
-  const [open, setOpen] = useState(true);
+/** Top-right button: who is in the project right now and where they stand in the review. */
+export function PresenceMenu({ state, me }: { state: BuildState | null; me: string }) {
+  const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,6 +74,15 @@ export function PresenceMenu({ onShowView }: { onShowView: (view: View) => void 
     };
   }, [open]);
 
+  const people = state?.present.length ? state.present : [me];
+  const doing = (name: string): string => {
+    if (!state) return "nicht verbunden";
+    if (state.phase === "building") return "schaut dem Team zu";
+    if (state.phase === "review") return state.confirmed.includes(name) ? "hat bestätigt" : `prüft Version ${state.iteration}`;
+    if (state.phase === "approved") return "hat freigegeben";
+    return "bereitet vor";
+  };
+
   return (
     <div className="ws-pmenu" ref={rootRef}>
       <button
@@ -51,16 +90,16 @@ export function PresenceMenu({ onShowView }: { onShowView: (view: View) => void 
         className="ws-pmenu__btn"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={`Wer arbeitet woran, ${ONLINE.length} von ${ROOM_MAX} online`}
+        aria-label={`Wer ist dabei, ${people.length} online`}
       >
         <span className="ws-pmenu__avs">
-          {ONLINE.map((id) => (
-            <Avatar key={id} p={PEOPLE[id]} size={28} ring="var(--ws-chip)" />
+          {people.slice(0, 5).map((name) => (
+            <Avatar key={name} p={faceOf(name)} size={28} ring="var(--ws-chip)" />
           ))}
         </span>
         <span className="ws-pmenu__live">
-          <span className="ws-dot" />
-          {ONLINE.length}/{ROOM_MAX} live
+          <span className={`ws-dot ${state ? "" : "ws-dot--off"}`} />
+          {state ? `${people.length} live` : "offline"}
         </span>
         <span className={`ws-chevron ${open ? "ws-chevron--open" : ""}`}>
           <Glyph.Chevron open={false} />
@@ -68,31 +107,35 @@ export function PresenceMenu({ onShowView }: { onShowView: (view: View) => void 
       </button>
 
       {open && (
-        <div className="ws-pmenu__pop" role="region" aria-label="Wer arbeitet woran">
-          <p className="ws-label">Wer arbeitet woran</p>
-          {PRESENCE.map((row) => {
-            const p = PEOPLE[row.who];
-            return (
-              <div
-                key={row.who}
-                className={`ws-pmenu__row ${row.highlight ? "ws-pmenu__row--on" : ""}`}
-                style={{ "--peer": p.color } as CSSProperties}
-              >
-                <Avatar p={p} size={28} />
-                <span className="ws-pmenu__text">
-                  <b>{p.name}</b>
-                  <span>{row.doing}</span>
-                </span>
-                {row.open ? (
-                  <button type="button" className="ws-link" onClick={() => onShowView(row.open!)}>
-                    öffnen →
-                  </button>
-                ) : (
-                  row.side && <span className="ws-pmenu__side">{row.side}</span>
-                )}
-              </div>
-            );
-          })}
+        <div className="ws-pmenu__pop" role="region" aria-label="Wer ist dabei">
+          <p className="ws-label">Wer ist dabei</p>
+          {people.map((name) => (
+            <div key={name} className="ws-pmenu__row">
+              <Avatar p={faceOf(name)} size={28} />
+              <span className="ws-pmenu__text">
+                <b>{name === me ? `${name} (du)` : name}</b>
+                <span>{doing(name)}</span>
+              </span>
+            </div>
+          ))}
+          {state && state.team.some((a) => a.status === "working") && (
+            <>
+              <p className="ws-label ws-pmenu__sub">Agenten</p>
+              {state.team
+                .filter((a) => a.status === "working")
+                .map((a) => (
+                  <div key={a.id} className="ws-pmenu__row">
+                    <span className="ws-av ws-av--agent" style={{ width: 28, height: 28 }}>
+                      <Glyph.Sparkle size={12} />
+                    </span>
+                    <span className="ws-pmenu__text">
+                      <b>{a.name}</b>
+                      <span>{a.step ?? "arbeitet"}</span>
+                    </span>
+                  </div>
+                ))}
+            </>
+          )}
         </div>
       )}
     </div>

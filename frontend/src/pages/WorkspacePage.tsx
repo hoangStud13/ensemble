@@ -1,12 +1,14 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/icons";
 import { Topbar } from "../components/Topbar";
 import { BoardView } from "../features/board/BoardView";
 import { BrainView } from "../features/brain/BrainView";
 import { CustomerView } from "../features/customer/CustomerView";
+import { BuildBar } from "../features/build/BuildBar";
 import { LogView } from "../features/log/LogView";
 import { PreviewView } from "../features/preview/PreviewView";
+import { BuildProvider, fetchSharedProject } from "../lib/build";
 import { useStore } from "../lib/store";
 import type { Project } from "../lib/types";
 
@@ -26,19 +28,43 @@ const TABS: { id: string; label: string; icon: IconName; View: (props: TabProps)
 ];
 
 export function WorkspacePage({ projectId, tab }: { projectId: string; tab: string }) {
-  const { projects, updateProject, user } = useStore();
+  const { projects, updateProject, addProject, user } = useStore();
   const project = projects.find((p) => p.id === projectId);
   const activeTab = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     activeTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [projectId, tab]);
 
+  const update = useCallback((fn: (p: Project) => Project) => updateProject(projectId, fn), [updateProject, projectId]);
+  const me = user?.name ?? "Gast";
+
+  // Opened through a shared link on another laptop: the project lives on the server, fetch it once.
+  const [lookup, setLookup] = useState<"loading" | "missing">("loading");
+  const known = Boolean(project);
+  const addRef = useRef(addProject);
+  addRef.current = addProject;
+  useEffect(() => {
+    if (known) return;
+    let stale = false;
+    setLookup("loading");
+    fetchSharedProject(projectId)
+      .then((shared) => {
+        if (stale) return;
+        if (shared) addRef.current(shared);
+        else setLookup("missing");
+      })
+      .catch(() => !stale && setLookup("missing"));
+    return () => {
+      stale = true;
+    };
+  }, [known, projectId]);
+
   if (!project) {
     return (
       <div className="page">
         <Topbar />
         <main className="container">
-          <h1>Projekt nicht gefunden</h1>
+          <h1>{lookup === "loading" ? "Projekt wird geladen …" : "Projekt nicht gefunden"}</h1>
           <a href="#/projects">Zurück zu den Projekten</a>
         </main>
       </div>
@@ -70,9 +96,12 @@ export function WorkspacePage({ projectId, tab }: { projectId: string; tab: stri
           ))}
         </nav>
       </Topbar>
-      <main className="workspace">
-        <active.View project={project} update={(fn) => updateProject(project.id, fn)} me={user?.name ?? "Gast"} />
-      </main>
+      <BuildProvider project={project} update={update} me={me}>
+        {(active.id === "board" || active.id === "preview") && <BuildBar projectId={project.id} />}
+        <main className="workspace">
+          <active.View project={project} update={update} me={me} />
+        </main>
+      </BuildProvider>
     </div>
   );
 }

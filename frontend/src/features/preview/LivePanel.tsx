@@ -1,0 +1,228 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useBuild } from "../../lib/build";
+import { Glyph } from "./glyphs";
+import { Avatar, faceOf } from "./PresenceMenu";
+import { SideSection, type Reveal } from "./SidePanel";
+
+const PHASE_TITLE = {
+  setup: "Noch nicht gestartet",
+  building: "Das Team baut",
+  review: "Bereit zur Prüfung",
+  approved: "Freigegeben",
+} as const;
+
+const time = (at: number) => new Date(at).toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" });
+
+function onEnter(send: () => void) {
+  return (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") send();
+  };
+}
+
+/**
+ * Right column of the frontend view, fed by the server: status, notes on the current version,
+ * the confirmation of everyone present and questions to the team. Notes and questions open
+ * only when the team has finished its run.
+ */
+export function LivePanel({ reveal }: { reveal: Reveal | null }) {
+  const { state, me, busy, actionError, sendFeedback, ask, confirm } = useBuild();
+  const [collapsed, setCollapsed] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(true);
+  const [aiOpen, setAiOpen] = useState(true);
+  const [note, setNote] = useState("");
+  const [question, setQuestion] = useState("");
+  const noteRef = useRef<HTMLInputElement>(null);
+  const aiRef = useRef<HTMLInputElement>(null);
+
+  // Toolbar buttons (Kommentar, AI fragen): unfold the section first, then focus its input.
+  useEffect(() => {
+    if (!reveal) return;
+    setCollapsed(false);
+    if (reveal.target === "comment") setNotesOpen(true);
+    else setAiOpen(true);
+    const frame = requestAnimationFrame(() => (reveal.target === "comment" ? noteRef : aiRef).current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [reveal]);
+
+  if (collapsed) {
+    return (
+      <aside className="ws-side ws-side--rail" aria-label="Status, Anmerkungen und AI">
+        <button type="button" className="ws-nav__toggle ws-flip" aria-label="Seitenleiste ausklappen" onClick={() => setCollapsed(false)}>
+          <Glyph.Panel collapsed />
+        </button>
+      </aside>
+    );
+  }
+
+  const phase = state?.phase ?? "setup";
+  const review = phase === "review";
+  const open = review || phase === "approved";
+  const notes = state ? state.feedback.filter((f) => f.iteration === state.iteration) : [];
+  const present = state?.present.length ? state.present : [me];
+  const confirmed = state?.confirmed ?? [];
+  const mine = confirmed.includes(me);
+  const waiting = present.filter((n) => !confirmed.includes(n));
+  const locked = phase === "building" ? "Gesperrt, bis das Team fertig ist." : "Erst möglich, wenn das Team eine Version gebaut hat.";
+
+  const sendNote = () => {
+    const text = note.trim();
+    if (!text || !review) return;
+    setNote("");
+    void sendFeedback(text);
+  };
+
+  const sendQuestion = () => {
+    const text = question.trim();
+    if (!text || !open) return;
+    setQuestion("");
+    void ask(text);
+  };
+
+  return (
+    <aside className="ws-side" aria-label="Status, Anmerkungen und AI">
+      <div className="ws-side__top">
+        <button type="button" className="ws-nav__toggle ws-flip" aria-label="Seitenleiste einklappen" onClick={() => setCollapsed(true)}>
+          <Glyph.Panel collapsed={false} />
+        </button>
+        <span>Details</span>
+      </div>
+
+      <SideSection title={<span className="ws-label">Status</span>}>
+        <p className="ws-side__title">
+          {PHASE_TITLE[phase]}
+          {state && state.iteration > 0 ? ` · Version ${state.iteration}` : ""}
+        </p>
+        {state && state.iteration > 0 && (
+          <div className="ws-team">
+            {state.team.map((a) => (
+              <div key={a.id} className="ws-team__row">
+                <span className={`ws-state ws-state--${a.status}`} />
+                <span className="ws-team__name">{a.name}</span>
+                <span className="ws-muted ws-team__step">{a.status === "working" ? (a.step ?? "arbeitet") : a.status === "done" ? "fertig" : "wartet"}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {state?.error && <p className="ws-error">{state.error}</p>}
+        {actionError && <p className="ws-error">{actionError}</p>}
+      </SideSection>
+
+      <SideSection
+        open={notesOpen}
+        onToggle={setNotesOpen}
+        title={
+          <>
+            Anmerkungen <span className="ws-side__muted">· {notes.length}</span>
+          </>
+        }
+      >
+        {notes.length === 0 && <p className="ws-hint">{review ? "Noch keine Anmerkung zu dieser Version." : phase === "approved" ? "Diese Version ist freigegeben." : locked}</p>}
+        {notes.map((f) => (
+          <div key={f.id} className="ws-comment">
+            <Avatar p={faceOf(f.by)} size={26} />
+            <div>
+              <b>{f.by}</b> <span className="ws-comment__time">{time(f.at)}</span>
+              <p>{f.text}</p>
+            </div>
+          </div>
+        ))}
+        <div className="ws-row">
+          <label htmlFor="ws-comment-input" className="ws-sr">
+            Anmerkung schreiben
+          </label>
+          <input
+            id="ws-comment-input"
+            ref={noteRef}
+            className="ws-input"
+            placeholder={review ? "Was soll das Team verbessern?" : "Gesperrt"}
+            value={note}
+            disabled={!review}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={onEnter(sendNote)}
+          />
+          <button type="button" className="ws-send" disabled={!review || busy} onClick={sendNote}>
+            Senden
+          </button>
+        </div>
+      </SideSection>
+
+      <SideSection
+        title={
+          <>
+            Bestätigen{" "}
+            <span className="ws-side__muted">
+              · {confirmed.filter((n) => present.includes(n)).length}/{present.length}
+            </span>
+          </>
+        }
+      >
+        <div className="ws-team">
+          {present.map((name) => (
+            <div key={name} className="ws-team__row">
+              <Avatar p={faceOf(name)} size={24} />
+              <span className="ws-team__name">{name === me ? `${name} (du)` : name}</span>
+              <span className={confirmed.includes(name) ? "ws-ok" : "ws-muted"}>{confirmed.includes(name) ? "bestätigt" : "offen"}</span>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="ws-confirm" disabled={!review || mine || busy} onClick={() => void confirm()}>
+          {mine ? "Du hast bestätigt" : "Bestätigen"}
+        </button>
+        <p className="ws-hint">
+          {!review
+            ? phase === "approved"
+              ? "Alle haben bestätigt. Die Version ist freigegeben."
+              : locked
+            : mine && waiting.length > 0
+              ? `Warten auf ${waiting.join(", ")}.`
+              : notes.length > 0
+                ? "Wenn alle bestätigt haben, baut das Team die nächste Version mit euren Anmerkungen. Eine neue Anmerkung setzt die Bestätigungen zurück."
+                : "Ohne Anmerkungen gilt die Version als freigegeben, sobald alle bestätigt haben."}
+        </p>
+      </SideSection>
+
+      <SideSection
+        grow
+        open={aiOpen}
+        onToggle={setAiOpen}
+        title={
+          <>
+            <span className="ws-ai-icon">
+              <Glyph.Sparkle size={12} />
+            </span>
+            AI-Assistent
+          </>
+        }
+      >
+        {(state?.questions.length ?? 0) === 0 && <p className="ws-hint">{open ? "Frag das Team etwas zur gebauten Seite." : locked}</p>}
+        {state?.questions.map((q) => (
+          <div key={q.id} className="ws-thread">
+            <div className="ws-msg ws-msg--me">
+              {q.by !== me && <b>{q.by}: </b>}
+              {q.text}
+            </div>
+            <div className="ws-msg ws-msg--ai">{q.answer ?? "Das Team antwortet …"}</div>
+          </div>
+        ))}
+        <div className="ws-row ws-row--end">
+          <label htmlFor="ws-ai-input" className="ws-sr">
+            Frage an das Team
+          </label>
+          <input
+            id="ws-ai-input"
+            ref={aiRef}
+            className="ws-input ws-input--ai"
+            placeholder={open ? "Frage zur Seite stellen" : "Gesperrt"}
+            value={question}
+            disabled={!open}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={onEnter(sendQuestion)}
+          />
+          <button type="button" className="ws-ask" disabled={!open || busy} onClick={sendQuestion}>
+            An AI senden
+          </button>
+        </div>
+      </SideSection>
+    </aside>
+  );
+}

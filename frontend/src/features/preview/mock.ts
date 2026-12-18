@@ -1,6 +1,5 @@
-// Mock data for the preview, taken one to one from the workspace design.
-// Everything the preview shows comes from here, so the backend can replace this file's
-// exports later (people and areas from the live room, comments, AI answers, flow and activity).
+// Mock data for the backend view of the preview, taken one to one from the workspace design.
+// The frontend view is live (see lib/build.tsx); the backend view always shows this flow.
 
 export type PersonId = "lena" | "max" | "aylin" | "jonas" | "me";
 
@@ -47,93 +46,6 @@ export interface PanelData {
   aiPlaceholder: string;
   context: { label: string; mono?: boolean }[];
 }
-
-// ---------- Frontend ----------
-
-export interface PresenceRow {
-  who: PersonId;
-  doing: string;
-  /** "hier", "andere Seite" or nothing */
-  side?: string;
-  /** Row links to the other view */
-  open?: "frontend" | "backend";
-  highlight?: boolean;
-}
-
-export const PRESENCE: PresenceRow[] = [
-  { who: "lena", doing: "bearbeitet Hero-Sektion", side: "hier", highlight: true },
-  { who: "max", doing: "Karte · Abo, kommentiert", side: "hier" },
-  { who: "aylin", doing: "Backend · AI-Agent", open: "backend" },
-  { who: "jonas", doing: "Seite Checkout", side: "andere Seite" },
-  { who: "me", doing: "siehst Hero-Sektion zu" },
-];
-
-export interface PageItem {
-  id: string;
-  name: string;
-  active?: boolean;
-  people: PersonId[];
-}
-
-export const PAGES: PageItem[] = [
-  { id: "home", name: "Startseite", active: true, people: ["lena", "max", "me"] },
-  { id: "products", name: "Produkte", people: [] },
-  { id: "checkout", name: "Checkout", people: ["jonas"] },
-];
-
-export interface LayerItem {
-  id: string;
-  /** "#" section, "T" text, "▢" box */
-  kind: "#" | "T" | "▢";
-  name: string;
-  child?: boolean;
-  /** Person working on this layer */
-  who?: PersonId;
-}
-
-export const LAYERS: LayerItem[] = [
-  { id: "nav", kind: "#", name: "Navigation" },
-  { id: "hero", kind: "#", name: "Hero-Sektion", who: "lena" },
-  { id: "headline", kind: "T", name: "Headline", child: true },
-  { id: "cta", kind: "▢", name: "Button „Jetzt probieren“", child: true },
-  { id: "features", kind: "#", name: "Features" },
-  { id: "card-roast", kind: "▢", name: "Karte · Röstung", child: true },
-  { id: "card-sub", kind: "▢", name: "Karte · Abo", child: true, who: "max" },
-  { id: "card-ship", kind: "▢", name: "Karte · Versand", child: true },
-  { id: "footer", kind: "#", name: "Footer" },
-];
-
-/** The layer the logged-in person is on. Only this one is highlighted in the navigation. */
-export const MY_LAYER = "hero";
-
-export const FRONTEND_SELECTION = {
-  title: "Hero-Sektion",
-  chips: [
-    { who: "lena" as PersonId, text: "Lena bearbeitet" },
-    { who: "me" as PersonId, text: "siehst zu" },
-  ],
-};
-
-export const FRAME = { label: "Desktop · Startseite", size: "1440 × 2100", aiHint: "AI · 2 Headline-Varianten bereit", threadCount: 3 };
-
-export const FRONTEND_PANEL: PanelData = {
-  comments: [
-    { id: "c1", who: "max", time: "vor 4 Min", text: "Die Headline bricht auf dem Handy in vier Zeilen um. Geht es kürzer?" },
-    { id: "c2", who: "aylin", time: "vor 1 Min", text: "@AI schlag bitte zwei kürzere Varianten vor." },
-  ],
-  commentPlaceholder: "Antworten, @ erwähnt Personen oder AI",
-  aiMessages: [
-    {
-      id: "a1",
-      from: "ai",
-      text: "Zwei kürzere Varianten für die Headline:\n„Langsam geröstet. Am Nordmeer.“\n„Kaffee mit Ruhe geröstet.“\nIch habe beide als Varianten neben den Frame gelegt.",
-    },
-  ],
-  aiReply:
-    "Verstanden. Ich arbeite an der Hero-Sektion und lege das Ergebnis als Variante auf den Canvas. Alle im Raum sehen es sofort.",
-  aiPlaceholder: "Was soll die AI mit der Auswahl tun?",
-  context: [{ label: "# Hero-Sektion" }, { label: "2 Kommentare" }, { label: "Design-Tokens" }],
-};
 
 // ---------- Backend ----------
 

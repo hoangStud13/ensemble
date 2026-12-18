@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { Glyph } from "./glyphs";
-import { LAYERS, MY_LAYER, PAGES, PEOPLE } from "./mock";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
@@ -19,11 +18,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Left column of the frontend view: pages and layers, with who is where. */
-export function PreviewNav({ collapsed, onCollapse }: { collapsed: boolean; onCollapse: (v: boolean) => void }) {
+interface Props {
+  collapsed: boolean;
+  onCollapse: (v: boolean) => void;
+  /** Files of the built site */
+  files: string[];
+  /** The page shown in the frame; only this one is highlighted */
+  page: string;
+  onOpen: (page: string) => void;
+}
+
+/** Left column of the frontend view: the pages and files the agents built. */
+export function PreviewNav({ collapsed, onCollapse, files, page, onOpen }: Props) {
   if (collapsed) {
     return (
-      <aside className="ws-nav ws-nav--rail" aria-label="Seiten und Ebenen">
+      <aside className="ws-nav ws-nav--rail" aria-label="Seiten und Dateien">
         <button type="button" className="ws-nav__toggle" aria-label="Navigation ausklappen" onClick={() => onCollapse(false)}>
           <Glyph.Panel collapsed />
         </button>
@@ -31,8 +40,11 @@ export function PreviewNav({ collapsed, onCollapse }: { collapsed: boolean; onCo
     );
   }
 
+  const pages = files.filter((f) => f.endsWith(".html"));
+  const others = files.filter((f) => !f.endsWith(".html"));
+
   return (
-    <aside className="ws-nav" aria-label="Seiten und Ebenen">
+    <aside className="ws-nav" aria-label="Seiten und Dateien">
       <div className="ws-nav__top">
         <span>Navigation</span>
         <button type="button" className="ws-nav__toggle" aria-label="Navigation einklappen" onClick={() => onCollapse(true)}>
@@ -41,34 +53,29 @@ export function PreviewNav({ collapsed, onCollapse }: { collapsed: boolean; onCo
       </div>
 
       <Section title="Seiten">
-        {PAGES.map((page) => (
-          <div key={page.id} className={`ws-nav__page ${page.active ? "ws-nav__page--on" : ""}`}>
-            {page.name}
-            <span className="ws-nav__dots">
-              {page.people.map((id) => (
-                <span key={id} className="ws-nav__dot" style={{ background: PEOPLE[id].color }} title={PEOPLE[id].name} />
-              ))}
-            </span>
-          </div>
+        {pages.length === 0 && <p className="ws-nav__empty">Noch keine Seite gebaut.</p>}
+        {pages.map((f) => (
+          <button
+            type="button"
+            key={f}
+            className={`ws-nav__page ${f === page ? "ws-nav__page--on" : ""}`}
+            aria-current={f === page ? "page" : undefined}
+            onClick={() => onOpen(f)}
+          >
+            {f}
+          </button>
         ))}
       </Section>
 
-      <Section title="Ebenen">
-        {LAYERS.map((layer) => {
-          // Only the layer I am on is highlighted, in my colour. Other people are not shown here.
-          const mine = layer.id === MY_LAYER;
-          return (
-            <div
-              key={layer.id}
-              className={`ws-nav__layer ${layer.child ? "ws-nav__layer--child" : ""} ${mine ? "ws-nav__layer--on" : ""}`}
-              style={mine ? { background: `${PEOPLE.me.color}24` } : undefined}
-              aria-current={mine ? "true" : undefined}
-            >
-              {layer.kind} {layer.name}
+      {others.length > 0 && (
+        <Section title="Dateien">
+          {others.map((f) => (
+            <div key={f} className="ws-nav__layer ws-nav__layer--child">
+              {f}
             </div>
-          );
-        })}
-      </Section>
+          ))}
+        </Section>
+      )}
     </aside>
   );
 }

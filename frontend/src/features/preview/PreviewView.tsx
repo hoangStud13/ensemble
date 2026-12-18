@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { BackendCanvas } from "./BackendCanvas";
-import { FrontendCanvas } from "./FrontendCanvas";
+import { useBuild } from "../../lib/build";
 import { Glyph } from "./glyphs";
-import { BACKEND_PANEL, BACKEND_TEAM, BRANCH_STATUS, FRONTEND_PANEL, FRONTEND_SELECTION, NODE_SELECTION, ONLINE, PEOPLE } from "./mock";
+import { LiveCanvas } from "./LiveCanvas";
+import { LivePanel } from "./LivePanel";
+import { BACKEND_PANEL, BACKEND_TEAM, BRANCH_STATUS, NODE_SELECTION, ONLINE, PEOPLE } from "./mock";
 import { Avatar, PresenceMenu, type View } from "./PresenceMenu";
 import { PreviewNav } from "./PreviewNav";
 import { SidePanel, SideSection, type Reveal } from "./SidePanel";
@@ -23,10 +25,7 @@ type ToolId = "select" | "frame" | "text" | "node" | "connect" | "note" | "comme
 const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
   frontend: [
     { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
-    { id: "frame", label: "Rahmen", icon: <Glyph.Frame /> },
-    { id: "text", label: "Text", icon: <Glyph.Text /> },
-    { id: "note", label: "Haftnotiz", icon: <Glyph.Note /> },
-    { id: "comment", label: "Kommentar", icon: <Glyph.Comment /> },
+    { id: "comment", label: "Anmerkung", icon: <Glyph.Comment /> },
   ],
   backend: [
     { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
@@ -38,9 +37,9 @@ const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
 };
 
 /**
- * Preview tab, one to one after the workspace design, in a light theme: the page on a canvas
- * (frontend) and the realtime backend as a flow (backend). All content is mocked in mock.ts
- * for now; later the live room and the backend deliver it.
+ * Preview tab after the workspace design, in a light theme. Frontend: the static page the agents
+ * built, live from the server, with notes, confirmation and questions. Backend: the realtime
+ * backend as a flow, always the same picture from mock.ts.
  */
 export function PreviewView({ project }: TabProps) {
   const [view, setView] = useState<View>("frontend");
@@ -51,6 +50,12 @@ export function PreviewView({ project }: TabProps) {
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [playing, setPlaying] = useState(false);
   const [copied, setCopied] = useState(false);
+  const { status, state, me } = useBuild();
+
+  // The page in the frame: the one picked on the left, as long as the site still has it.
+  const files = state?.site?.files ?? [];
+  const [picked, setPicked] = useState("index.html");
+  const page = files.includes(picked) ? picked : (files.find((f) => f === "index.html") ?? files.find((f) => f.endsWith(".html")) ?? "index.html");
 
   // Ctrl or Cmd plus mouse wheel (and trackpad pinch) zooms the canvas instead of the browser page.
   useEffect(() => {
@@ -112,7 +117,7 @@ export function PreviewView({ project }: TabProps) {
         <div className="ws-bar__right">
           {view === "frontend" ? (
             <>
-              <PresenceMenu onShowView={switchView} />
+              <PresenceMenu state={state} me={me} />
               <button
                 type="button"
                 className={`ws-play ${playing ? "ws-play--on" : ""}`}
@@ -145,12 +150,12 @@ export function PreviewView({ project }: TabProps) {
       </header>
 
       <div className="ws-body">
-        {view === "frontend" && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} />}
+        {view === "frontend" && !playing && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} files={files} page={page} onOpen={setPicked} />}
 
         <main className={`ws-canvas ws-canvas--${view}`} ref={canvasRef}>
           <div className="ws-stage">
             <div className="ws-zoom" style={{ zoom: zoom / 100 }}>
-              {view === "frontend" ? <FrontendCanvas /> : <BackendCanvas />}
+              {view === "frontend" ? <LiveCanvas status={status} state={state} page={page} playing={playing} /> : <BackendCanvas />}
             </div>
           </div>
 
@@ -183,25 +188,13 @@ export function PreviewView({ project }: TabProps) {
             <span className="ws-dock__sep" />
             <button type="button" className="ws-ai-btn" onClick={() => focus("ai")}>
               <Glyph.Sparkle />
-              {view === "frontend" ? "AI fragen" : "Flow mit AI erklären"}
+              {view === "frontend" ? "Team fragen" : "Flow mit AI erklären"}
             </button>
           </div>
         </main>
 
         {view === "frontend" ? (
-          <SidePanel key="frontend" label="Auswahl, Kommentare und AI" data={FRONTEND_PANEL} reveal={reveal}>
-            <SideSection title={<span className="ws-label">Ausgewählt</span>}>
-              <p className="ws-side__title">{FRONTEND_SELECTION.title}</p>
-              <div className="ws-chips">
-                {FRONTEND_SELECTION.chips.map((c) => (
-                  <span key={c.who} className="ws-chip">
-                    <Avatar p={PEOPLE[c.who]} size={20} />
-                    {c.text}
-                  </span>
-                ))}
-              </div>
-            </SideSection>
-          </SidePanel>
+          !playing && <LivePanel reveal={reveal} />
         ) : (
           <SidePanel key="backend" label="Node, Team, Kommentare und AI" data={BACKEND_PANEL} reveal={reveal}>
             <SideSection title={<span className="ws-label">Ausgewählter Node</span>}>

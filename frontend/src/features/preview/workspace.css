@@ -1226,3 +1226,187 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Live preview: the static page the agents built, in a sandboxed frame */
+.ws-frame--live {
+  display: flex;
+  flex-direction: column;
+  width: 1040px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.ws-frame--play {
+  width: 1280px;
+}
+
+.ws-frame__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ws-line);
+  background: var(--ws-chip);
+  color: var(--ws-soft);
+  font-size: 12px;
+}
+
+.ws-frame__busy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.ws-frame__page {
+  display: block;
+  width: 100%;
+  height: 720px;
+  border: 0;
+  background: #fff;
+}
+
+.ws-frame--empty {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  min-height: 420px;
+  padding: 40px;
+  background: var(--ws-panel);
+  color: var(--ws-ink);
+  text-align: center;
+}
+
+.ws-frame--empty b {
+  font-size: 18px;
+}
+
+.ws-frame--empty p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--ws-muted);
+}
+
+.ws-dot--off {
+  background: var(--ws-muted);
+}
+
+.ws-dot--pulse {
+  animation: ws-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ws-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-dot--pulse {
+    animation: none;
+  }
+}
+
+button.ws-nav__page {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.ws-nav__page--on {
+  background: var(--ws-chip);
+}
+
+.ws-nav__empty {
+  margin: 0;
+  padding: 6px 8px 6px 28px;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+
+.ws-pmenu__sub {
+  margin-top: 10px;
+}
+
+.ws-av--agent {
+  background: var(--ws-lime);
+  color: var(--ws-dark);
+}
+
+.ws-state {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ws-line-2);
+}
+
+.ws-state--working {
+  background: #f5a524;
+}
+
+.ws-state--done {
+  background: var(--ws-green);
+}
+
+.ws-team__step {
+  max-width: 55%;
+  overflow: hidden;
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-hint {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: 12px;
+}
+
+.ws-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+}
+
+.ws-ok {
+  color: #18794e;
+  font-weight: 600;
+}
+
+.ws-confirm {
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ws-dark);
+  color: #fff;
+  font-weight: 700;
+}
+
+.ws-confirm:disabled,
+.ws-send:disabled,
+.ws-ask:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ws-input:disabled {
+  background: var(--ws-chip);
+  color: var(--ws-muted);
+}
+
+.ws-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ws-row--end {
+  margin-top: auto;
+}
