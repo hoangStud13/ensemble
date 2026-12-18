@@ -1,41 +1,35 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
+import { createApp } from "./app";
+import { createAuthApi } from "./auth/api";
+import { InviteService } from "./auth/invites";
+import { AuthService } from "./auth/service";
 import { createAiClient } from "./build/ai";
 import { createBuildApi } from "./build/api";
 import { BuildRunner } from "./build/runner";
 import { ProjectStore } from "./build/store";
 import { config } from "./config/env";
 import { createStaticHandler } from "./http/static";
-import { attachRealtime } from "./realtime/server";
-import { FsStorage } from "./storage/storage";
+import { createStorage } from "./storage";
 
-// In production one process serves the built frontend and the WebSocket on the same port.
-// In development Vite serves the frontend and proxies /ws here.
+// In production one process serves the built frontend, the API and the event streams on the same port.
+// In development Vite serves the frontend and proxies /api and /sites here.
 const serveStatic = existsSync(config.staticDir) ? createStaticHandler(config.staticDir) : null;
 
 // Build flow: project state under one prefix per project, agents, built sites.
-const storage = new FsStorage(config.dataDir);
+const storage = createStorage();
 const ai = createAiClient();
-const projects = new ProjectStore(storage, () => (ai ? "live" : "scripted"));
-const buildApi = createBuildApi(projects, new BuildRunner(projects, ai));
+const projects = new ProjectStore(storage);
+// The runner loads the role definitions (agents/*.md) and fails loudly at startup if one is missing.
+const runner = new BuildRunner(projects, ai);
+const auth = new AuthService(storage);
+const authApi = createAuthApi({ auth, invites: new InviteService(storage), store: projects, runner });
+const buildApi = createBuildApi(projects, runner, auth);
 
-const server = createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
-    return;
-  }
-  if (buildApi(req, res)) return;
-  if (serveStatic) {
-    serveStatic(req, res);
-    return;
-  }
-  res.writeHead(404, { "Content-Type": "text/plain" }).end("No frontend build here: use the Vite dev server.");
-});
-
-const wss = attachRealtime(server);
+const server = createServer(createApp({ authApi, buildApi, serveStatic }));
 
 server.listen(config.port, () => {
-  console.log(`Server on http://localhost:${config.port} (WebSocket: /ws, max ${config.maxUsersPerRoom} per room)`);
+  console.log(`Server on http://localhost:${config.port}`);
   console.log(`Project data: ${storage.label}`);
   console.log(ai ? `Agents use ${ai.label}` : "No AI key set: agents play the built-in demo run");
   console.log(serveStatic ? `Serving frontend from ${config.staticDir}` : "No frontend build found: API only");
@@ -43,7 +37,8 @@ server.listen(config.port, () => {
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
-    wss.close();
+    // Open event streams would keep server.close() waiting.
+    server.closeAllConnections();
     void projects.flush().finally(() => server.close(() => process.exit(0)));
     setTimeout(() => process.exit(0), 3_000).unref();
   });

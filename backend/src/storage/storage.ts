@@ -1,5 +1,8 @@
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
+
+const TMP_SUFFIX = ".tmp-write";
 
 /**
  * Where project data lives. Keys look like "projects/<id>/project.json": one prefix per project.
@@ -49,7 +52,25 @@ export class FsStorage implements Storage {
   async put(key: string, data: Buffer | string): Promise<void> {
     const file = this.path(key);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, data);
+    // Temp file + rename: a crash or a concurrent reader never sees a half-written file.
+    const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}${TMP_SUFFIX}`;
+    try {
+      await writeFile(tmp, data);
+      // On Windows a reader, virus scanner or indexer can hold the target for a moment.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await rename(tmp, file);
+          break;
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (attempt >= 5 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw err;
+          await new Promise((r) => setTimeout(r, 20 * (attempt + 1)));
+        }
+      }
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      throw err;
+    }
   }
 
   async list(prefix: string): Promise<string[]> {
@@ -57,7 +78,7 @@ export class FsStorage implements Storage {
     try {
       const entries = await readdir(dir, { recursive: true, withFileTypes: true });
       return entries
-        .filter((e) => e.isFile())
+        .filter((e) => e.isFile() && !e.name.endsWith(TMP_SUFFIX))
         .map((e) => join(e.parentPath, e.name).slice(dir.length + 1).split(sep).join("/"))
         .sort();
     } catch (err) {
