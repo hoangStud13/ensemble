@@ -1,7 +1,7 @@
 # Elastic Beanstalk einrichten, mit Auto-Deploy bei jedem Push auf `main`
 
 Ablauf: GitHub (`main`) → **CodePipeline** → **CodeBuild** (baut mit `buildspec.yml`) → **Elastic Beanstalk**.
-Alles in **derselben AWS-Region** anlegen, z. B. `eu-central-1` (Frankfurt).
+Alles in **derselben AWS-Region** anlegen: `eu-north-1` (Europe, Stockholm).
 
 ## 1. EC2-Rolle anlegen (einmalig pro AWS-Account)
 
