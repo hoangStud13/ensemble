@@ -27,22 +27,18 @@ function onEnter(send: () => void) {
  * only when the team has finished its run. Every member has to confirm.
  */
 export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Reveal | null; selection: Selection | null; onClearSelection: () => void }) {
-  const { state, me, meId, busy, actionError, sendFeedback, ask, confirm } = useBuild();
+  const { state, me, meId, busy, actionError, sendFeedback, confirm } = useBuild();
   const [collapsed, setCollapsed] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
-  const [aiOpen, setAiOpen] = useState(true);
   const [note, setNote] = useState("");
-  const [question, setQuestion] = useState("");
   const noteRef = useRef<HTMLInputElement>(null);
-  const aiRef = useRef<HTMLInputElement>(null);
 
-  // Toolbar buttons (Kommentar, AI fragen): unfold the section first, then focus its input.
+  // The note tool in the toolbar: unfold the section first, then focus its input.
   useEffect(() => {
     if (!reveal) return;
     setCollapsed(false);
-    if (reveal.target === "comment") setNotesOpen(true);
-    else setAiOpen(true);
-    const frame = requestAnimationFrame(() => (reveal.target === "comment" ? noteRef : aiRef).current?.focus());
+    setNotesOpen(true);
+    const frame = requestAnimationFrame(() => noteRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
 
@@ -75,12 +71,6 @@ export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Rev
     if (!text || !open) return;
     // A note on a picked element says where it belongs, for the people and for the agents.
     if (await sendFeedback(selection ? selectionPrefix(selection) + text : text)) setNote((n) => (n.trim() === text ? "" : n));
-  };
-
-  const sendQuestion = async () => {
-    const text = question.trim();
-    if (!text || !open) return;
-    if (await ask(text)) setQuestion((q) => (q.trim() === text ? "" : q));
   };
 
   return (
@@ -204,48 +194,16 @@ export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Rev
         </p>
       </SideSection>
 
-      <SideSection
-        grow
-        open={aiOpen}
-        onToggle={setAiOpen}
-        title={
-          <>
-            <span className="ws-ai-icon">
-              <Glyph.Sparkle size={12} />
-            </span>
-            AI-Assistent
-          </>
-        }
-      >
-        {(state?.questions.length ?? 0) === 0 && <p className="ws-hint">{open ? "Frag das Team etwas zur gebauten Seite." : locked}</p>}
-        {state?.questions.map((q) => (
-          <div key={q.id} className="ws-thread">
-            <div className="ws-msg ws-msg--me">
-              {q.by !== me && <b>{q.by}: </b>}
-              {q.text}
-            </div>
-            <div className="ws-msg ws-msg--ai">{q.answer ?? "Das Team antwortet …"}</div>
-          </div>
-        ))}
-        <div className="ws-row ws-row--end">
-          <label htmlFor="ws-ai-input" className="ws-sr">
-            Frage an das Team
-          </label>
-          <input
-            id="ws-ai-input"
-            ref={aiRef}
-            className="ws-input ws-input--ai"
-            placeholder={open ? "Frage zur Seite stellen" : "Gesperrt"}
-            value={question}
-            disabled={!open}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={onEnter(() => void sendQuestion())}
-          />
-          <button type="button" className="ws-ask" disabled={!open || busy} onClick={() => void sendQuestion()}>
-            An AI senden
-          </button>
-        </div>
-      </SideSection>
+      {/* The assistant is switched off for now: shown greyed out, without input. */}
+      <section className="ws-side__sec ws-side__sec--col ws-side__sec--off" aria-disabled="true">
+        <h2 className="ws-side__fold ws-side__fold--static">
+          <span className="ws-ai-icon">
+            <Glyph.Sparkle size={12} />
+          </span>
+          AI-Assistent
+        </h2>
+        <p className="ws-hint">Zurzeit nicht verfügbar.</p>
+      </section>
     </aside>
   );
 }

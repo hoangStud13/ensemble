@@ -177,15 +177,6 @@ export function PreviewView({ project }: TabProps) {
                 +
               </button>
             </div>
-            {view === "frontend" && (
-              <>
-                <span className="ws-dock__sep" />
-                <button type="button" className="ws-ai-btn" onClick={() => focus("ai")}>
-                  <Glyph.Sparkle />
-                  Team fragen
-                </button>
-              </>
-            )}
           </div>
         </main>
 

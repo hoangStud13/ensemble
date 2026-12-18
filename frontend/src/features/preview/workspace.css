@@ -1441,3 +1441,18 @@ button.ws-nav__layer--picked {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* A section that is switched off: visible, but greyed out and not usable */
+.ws-side__sec--off {
+  opacity: 0.45;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+
+.ws-side__fold--static {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
