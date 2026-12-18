@@ -1,5 +1,6 @@
 // Mock of the PM agent's planning: suggests a team and tickets from the project information.
 // Will be replaced by a real Grok call in the backend.
+import { translate } from "./i18n";
 import { ROLES } from "./roles";
 import type { Agent, Role, Ticket } from "./types";
 
@@ -38,7 +39,7 @@ export function newAgent(role: Role, index: number): Agent {
   return {
     id: uid(),
     role,
-    name: NAMES[role][index] ?? `${ROLES[role].label} ${index + 1}`,
+    name: NAMES[role][index] ?? `${translate(ROLES[role].label)} ${index + 1}`,
     status: "idle",
     files: [],
     avatar: Math.floor(Math.random() * 1e6),
@@ -69,6 +70,6 @@ export function planTickets(projectName: string, startKey = 1): Ticket[] {
     const id = uid();
     const dep = lastByRole[d.role];
     lastByRole[d.role] = id;
-    return { ...d, id, key: `${prefix}-${startKey + i}`, status: "backlog", createdBy: "pm", dependsOn: dep ? [dep] : [] };
+    return { ...d, title: translate(d.title), description: translate(d.description), id, key: `${prefix}-${startKey + i}`, status: "backlog", createdBy: "pm", dependsOn: dep ? [dep] : [] };
   });
 }

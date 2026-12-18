@@ -48,7 +48,7 @@
 .np-step--active button {
   border-color: var(--accent);
   color: var(--text);
-  box-shadow: 0 0 0 3px rgb(18 26 56 / 0.08);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .np-step__num {
@@ -64,12 +64,12 @@
 
 .np-step--active .np-step__num {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .np-step--done .np-step__num {
   background: var(--ok);
-  color: #fff;
+  color: var(--on-ok);
 }
 
 .np-body {
@@ -117,18 +117,10 @@
 }
 
 .np-connector {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px 12px;
-  padding: 10px 12px;
+  position: relative;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
 
@@ -136,19 +128,68 @@
   border-color: var(--accent);
 }
 
-.np-connector:disabled {
-  cursor: progress;
-  opacity: 0.7;
-}
-
 .np-connector--on {
   border-color: var(--ok);
-  background: #f3fbf6;
+  background: var(--ok-soft);
 }
 
-.np-connector--on .brand-tile {
-  border-color: var(--ok);
-  box-shadow: 0 0 0 3px rgb(48 164 108 / 0.15);
+.np-connector__main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  width: 100%;
+  padding: 10px 44px 10px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.np-connector__main:disabled {
+  cursor: progress;
+}
+
+.np-connector--busy .brand-tile {
+  animation: np-breathe 1s ease-in-out infinite;
+}
+
+@keyframes np-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.np-connector__main > .badge {
+  display: inline-flex;
+  grid-column: 2;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+}
+
+.np-connector__cfg {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.np-connector__cfg:hover {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .np-connector__text {
@@ -159,11 +200,6 @@
 }
 
 /* status badge sits under the name, aligned with the text */
-.np-connector > .badge {
-  grid-column: 2;
-  justify-self: start;
-}
-
 /* Upload and notes */
 .np-drop {
   display: flex;
@@ -185,7 +221,7 @@
 .np-drop:hover,
 .np-drop--over {
   border-color: var(--accent);
-  background: #eef0f6;
+  background: var(--accent-soft);
   color: var(--text);
 }
 
@@ -248,8 +284,8 @@
   gap: 10px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: #f4f1fd;
-  color: #4b3a99;
+  background: var(--violet-soft);
+  color: var(--violet-ink);
 }
 
 .np-hint p {
@@ -279,8 +315,6 @@
 }
 
 .np-role__icon {
-  width: 34px;
-  height: 34px;
   border-radius: 9px;
 }
 
@@ -290,7 +324,7 @@
   gap: 10px;
 }
 
-.np-counter span {
+.np-counter__n {
   min-width: 18px;
   font-size: 18px;
   font-weight: 700;
@@ -311,21 +345,6 @@
   text-align: center;
 }
 
-.np-pulse {
-  width: 44px;
-  height: 44px;
-  margin-bottom: 8px;
-  border-radius: 12px;
-  animation: np-pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes np-pulse {
-  50% {
-    transform: scale(1.08);
-    box-shadow: 0 0 0 8px rgb(110 86 207 / 0.15);
-  }
-}
-
 .np-check {
   font-weight: 500;
   cursor: pointer;
@@ -334,6 +353,28 @@
 .np-table {
   width: 100%;
   border-collapse: collapse;
+  /* fixed columns: switching the language must not move them */
+  table-layout: fixed;
+}
+
+.np-table th:nth-child(1) {
+  width: 84px;
+}
+
+.np-table th:nth-child(3) {
+  width: 150px;
+}
+
+.np-table th:nth-child(4) {
+  width: 132px;
+}
+
+.np-table th:nth-child(5) {
+  width: 130px;
+}
+
+.np-table th:nth-child(6) {
+  width: 48px;
 }
 
 .np-table th {
@@ -352,7 +393,7 @@
 
 .np-key {
   color: var(--muted);
-  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -362,6 +403,7 @@
 }
 
 .np-prio {
+  width: 100px;
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -372,13 +414,13 @@
 }
 
 .np-prio--hoch {
-  background: #fde4e4;
-  color: #a1262a;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
 }
 
 .np-prio--mittel {
-  background: #fff4d6;
-  color: #8a5a00;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
 }
 
 .np-prio--niedrig {
@@ -394,6 +436,13 @@
 
 .np-add__title {
   flex: 1;
+}
+
+/* same height for text field, selects and button so their edges line up */
+.np-add input,
+.np-add select,
+.np-add .btn {
+  height: 38px;
 }
 
 /* Footer */
@@ -428,4 +477,32 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
   gap: 10px;
+}
+
+.np-sub__note {
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+.np-list__kind {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+/* keep focused/scrolled-to fields clear of the sticky footer */
+.workspace:has(> .np) {
+  scroll-padding-bottom: 80px;
+}
+
+.np-connector__hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

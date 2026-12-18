@@ -1,7 +1,10 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
 import { buildAgents, planTickets, uid } from "../lib/plan";
-import type { Project } from "../lib/types";
+import type { Member, Project } from "../lib/types";
 import { demoMessages } from "./customer";
+
+/** Simulated colleague of the demo project: shows what another person in the team does (lib/team.tsx). */
+export const DEMO_COLLEAGUE: Member = { id: "m-lena", name: "Lena Berger", color: "#d6409f", title: "Product Owner", demo: true };
 
 // Every markdown file in bistro-wien/ becomes a note; its title is the first "# " heading.
 const NOTES = import.meta.glob<string>("./bistro-wien/*.md", { query: "?raw", import: "default", eager: true });
@@ -53,12 +56,12 @@ export function demoProject(): Project {
   return {
     id: "bistro-wien",
     name: "Bistro Wien",
-    client: "Bistro Wien · Frau Huber",
+    client: "Bistro Wien, Frau Huber",
     description: "Online-Reservierung für die Website des Bistros. Buchungsregel nach Gästezahl, Admin-Ansicht für Anfragen.",
     createdAt: now - 1000 * 60 * 60 * 3,
     sources: [
-      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail · huber@bistro-wien.at", docs: 3 },
-      { id: "s2", kind: "mcp", connector: "drive", name: "Drive · Kickoff-Notizen", docs: 3 },
+      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail: huber@bistro-wien.at", docs: 3 },
+      { id: "s2", kind: "mcp", connector: "drive", name: "Drive: Kickoff-Notizen", docs: 3 },
       { id: "s3", kind: "upload", name: "angebot.md", docs: 1 },
     ],
     brain: Object.entries(NOTES).map(([path, content]) => {
@@ -72,7 +75,7 @@ export function demoProject(): Project {
       };
     }),
     agents,
-    members: [],
+    members: [DEMO_COLLEAGUE],
     tickets,
     questions: [
       {
@@ -86,7 +89,10 @@ export function demoProject(): Project {
     log: [
       { id: uid(), at: now - 1000 * 60 * 90, who: pm.name, text: `${pm.name} hat 7 Tickets aus dem Second Brain geplant`, kind: "agent" },
       { id: uid(), at: now - 1000 * 60 * 60, who: pm.name, text: `${pm.name} → ${be.name}: ${tickets[1].key} zugewiesen`, kind: "agent", from: pm.id, to: be.id },
+      { id: uid(), at: now - 1000 * 60 * 50, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[0].key} freigegeben`, kind: "freigabe" },
       { id: uid(), at: now - 1000 * 60 * 40, who: be.name, text: `${be.name} → ${qa.name}: ${tickets[1].key} übergeben`, kind: "agent", from: be.id, to: qa.id },
+      { id: uid(), at: now - 1000 * 60 * 110, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat Antwort an Frau Huber gesendet (Umfang und Kosten geprüft)`, kind: "kunde" },
+      { id: uid(), at: now - 1000 * 60 * 30, who: DEMO_COLLEAGUE.name, text: `${DEMO_COLLEAGUE.name} hat ${tickets[4].key} an ${fe.name} zugewiesen`, kind: "zuweisung" },
       { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
     customer: demoMessages(),
@@ -96,6 +102,7 @@ export function demoProject(): Project {
 /** Older browser snapshots only contain three plain Markdown files. Keep all user edits. */
 export function upgradeDemo(p: Project): Project {
   if (p.id !== "bistro-wien") return p;
+  if (!p.members.some((m) => m.id === DEMO_COLLEAGUE.id)) p = { ...p, members: [...p.members, DEMO_COLLEAGUE] };
   const previous = new Set(p.brain.map(d => d.title));
   if (!["Buchungsregel", "Kickoff-Meeting", "Angebot v1"].every(t => previous.has(t))) return p;
   const seed = demoProject().brain;

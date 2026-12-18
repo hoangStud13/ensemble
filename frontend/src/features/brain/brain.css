@@ -165,7 +165,7 @@
   display: grid;
   place-items: center;
   flex: 0 0 26px;
-  color: #475064;
+  color: var(--muted);
 }
 
 .brain__origin {
@@ -318,7 +318,7 @@
 .segmented button.is-on {
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  box-shadow: var(--shadow);
 }
 
 
@@ -370,10 +370,16 @@
   margin-right: 6px;
 }
 
+/* same look as wikilinks in the note body */
 .props .wikilink {
-  color: var(--accent);
+  color: var(--violet);
   font-weight: 500;
   text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--violet) 35%, transparent);
+}
+
+.props .wikilink:hover {
+  border-bottom-color: var(--violet);
 }
 
 .props .wikilink--missing {
@@ -541,4 +547,50 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+}
+
+.brain__connector-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.brain__connector:disabled {
+  cursor: progress;
+}
+
+.brain__connector-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brain__cfg {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.brain__cfg:hover {
+  color: var(--text);
+}
+
+/* derived (automatically detected) pages */
+.brain__auto {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.badge.badge--auto {
+  background: var(--violet-soft);
+  color: var(--violet);
 }

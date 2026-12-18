@@ -3,6 +3,9 @@ import { PRIORITIES, ROLE_ORDER, ROLES } from "../../lib/roles";
 import type { Assignee, Priority, Role, Ticket } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { assignTicket, deleteTicket, saveTicket } from "./logic";
+import { useT } from "../../lib/i18n";
+import { useTeam } from "../../lib/team";
+import { T } from "../../components/T";
 
 interface Props extends TabProps {
   ticket: Ticket;
@@ -18,6 +21,8 @@ function decode(v: string): Assignee | undefined {
 
 /** Edit an existing ticket or create a new one (when the ticket is not yet in the project). */
 export function TicketDialog({ ticket, project, update, me, onClose }: Props) {
+  const t = useT();
+  const team = useTeam();
   const isNew = !project.tickets.some((t) => t.id === ticket.id);
   const [draft, setDraft] = useState(ticket);
   const [assignee, setAssignee] = useState(encode(ticket.assignee));
@@ -48,49 +53,60 @@ export function TicketDialog({ ticket, project, update, me, onClose }: Props) {
         }}
       >
         <div className="row ticket-dialog__head">
-          <h2>{isNew ? "Neues Ticket" : draft.key}</h2>
-          <span className="muted small">{draft.createdBy === "pm" ? "vom PM-Agenten geplant" : "manuell angelegt"}</span>
+          <h2>{isNew ? t("Neues Ticket") : draft.key}</h2>
+          <span className="muted small">{t(draft.createdBy === "pm" ? "vom PM-Agenten geplant" : "manuell angelegt")}</span>
         </div>
 
         <label className="field">
-          Titel
-          <input autoFocus value={draft.title} onChange={(e) => set("title", e.target.value)} placeholder="Was ist zu tun?" />
+          {t("Titel")}
+          <input autoFocus value={draft.title} onChange={(e) => set("title", e.target.value)} placeholder={t("Was ist zu tun?")} />
         </label>
         <label className="field">
-          Beschreibung
+          {t("Beschreibung")}
           <textarea value={draft.description} onChange={(e) => set("description", e.target.value)} />
         </label>
         <div className="ticket-dialog__grid">
           <label className="field">
-            Rolle
+            {t("Rolle")}
             <select value={draft.role} onChange={(e) => set("role", e.target.value as Role)}>
               {ROLE_ORDER.map((r) => (
                 <option key={r} value={r}>
-                  {ROLES[r].label}
+                  {t(ROLES[r].label)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            Priorität
+            {t("Priorität")}
             <select value={draft.priority} onChange={(e) => set("priority", e.target.value as Priority)}>
               {PRIORITIES.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {t(p)}
                 </option>
               ))}
             </select>
           </label>
           <label className="field">
-            Zuständig
+            {t("Zuständig")}
             <select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-              <option value="">Niemand</option>
-              <option value={encode({ kind: "human", id: me })}>Du ({me})</option>
-              {project.agents.map((a) => (
-                <option key={a.id} value={encode({ kind: "agent", id: a.id })}>
-                  {a.name}
-                </option>
-              ))}
+              <option value="">{t("Niemand")}</option>
+              <optgroup label={t("Menschen")}>
+                {team.map((m) => (
+                  <option key={m.id} value={encode({ kind: "human", id: m.name })}>
+                    {m.me ? t("Du ({name})", { name: m.name }) : m.online ? m.name : t("{name} (offline)", { name: m.name })}
+                  </option>
+                ))}
+                {ticket.assignee?.kind === "human" && !team.some((m) => m.name === ticket.assignee!.id) && (
+                  <option value={encode(ticket.assignee)}>{ticket.assignee.id}</option>
+                )}
+              </optgroup>
+              <optgroup label={t("Agenten")}>
+                {project.agents.map((a) => (
+                  <option key={a.id} value={encode({ kind: "agent", id: a.id })}>
+                    {a.name}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </label>
         </div>
@@ -98,15 +114,15 @@ export function TicketDialog({ ticket, project, update, me, onClose }: Props) {
         <div className="row ticket-dialog__actions">
           {!isNew && (
             <button type="button" className="btn btn--ghost btn--sm ticket-dialog__delete" onClick={remove}>
-              Löschen
+              <T k="Löschen" />
             </button>
           )}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn btn--sm" onClick={onClose}>
-            Abbrechen
+            <T k="Abbrechen" />
           </button>
           <button type="submit" className="btn btn--primary btn--sm" disabled={!draft.title.trim()}>
-            {isNew ? "Anlegen" : "Speichern"}
+            <T k={isNew ? "Anlegen" : "Speichern"} />
           </button>
         </div>
       </form>

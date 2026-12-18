@@ -1,0 +1,318 @@
+/* MCP connector settings dialog: sections with small uppercase labels, label left / control right */
+.overlay__card.mcp {
+  display: flex;
+  flex-direction: column;
+  width: min(580px, calc(100% - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+}
+
+.mcp__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mcp__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp__title h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.mcp__title p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.mcp__close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.mcp__close:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.mcp__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px 18px;
+}
+
+.mcp__section + .mcp__section {
+  border-top: 1px solid var(--border);
+}
+
+.mcp__label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* label column fits the longest label in both languages */
+.mcp__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.mcp__row-label {
+  padding-top: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.mcp__row-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mcp__input {
+  width: 100%;
+  height: var(--field-h);
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.mcp__input--mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.mcp__input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.mcp__input:hover {
+  border-color: color-mix(in srgb, var(--muted) 45%, var(--border));
+}
+
+.mcp__input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.mcp__help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* segmented control (same look as the app's .seg) */
+.mcp__seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: var(--field-h);
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.mcp__seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mcp__seg button:hover {
+  color: var(--text);
+}
+
+.mcp__seg button.is-on {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.mcp__seg button:focus-visible,
+.mcp__switch:focus-visible,
+.mcp__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* connection test */
+.mcp__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.mcp__status-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.mcp__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+
+.mcp__status--testing .mcp__dot {
+  background: var(--warn);
+  animation: mcp-pulse 1s ease-in-out infinite;
+}
+
+.mcp__status--ok {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  background: var(--ok-soft);
+}
+
+.mcp__status--ok .mcp__dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-ring);
+}
+
+.mcp__status--ok .mcp__status-text {
+  color: var(--ok-ink);
+}
+
+.mcp__status--error {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: var(--danger-soft);
+}
+
+.mcp__status--error .mcp__dot {
+  background: var(--danger);
+}
+
+.mcp__status--error .mcp__status-text {
+  color: var(--danger-ink);
+}
+
+.mcp__test {
+  flex-shrink: 0;
+  height: 32px;
+}
+
+@keyframes mcp-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* toggle switches */
+.mcp__switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mcp__switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mcp__switch-text strong {
+  font-size: 13px;
+}
+
+.mcp__switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 45%, var(--surface-2));
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.mcp__switch.is-on {
+  background: var(--accent);
+}
+
+.mcp__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s;
+}
+
+.mcp__switch.is-on .mcp__knob {
+  background: var(--on-accent);
+  transform: translateX(16px);
+}
+
+.mcp__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  border-radius: 0 0 14px 14px;
+}
+
+.mcp__actions .btn {
+  height: var(--field-h);
+}

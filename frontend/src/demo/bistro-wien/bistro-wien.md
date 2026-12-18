@@ -1,7 +1,7 @@
 ---
 type: kunde
 beauftragt: "[[Online-Reservierung]]"
-description: 7. Bezirk · rund 40 Plätze
+description: 7. Bezirk, rund 40 Plätze
 tags: [gastro, wien]
 ansprechperson: "[[Frau Huber]]"
 ---

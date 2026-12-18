@@ -8,6 +8,9 @@ import { CustomerView } from "../features/customer/CustomerView";
 import { LogView } from "../features/log/LogView";
 import { PreviewView } from "../features/preview/PreviewView";
 import { useStore } from "../lib/store";
+import { useT } from "../lib/i18n";
+import { TeamProvider } from "../lib/team";
+import { T } from "../components/T";
 import type { Project } from "../lib/types";
 
 /** Props every workspace tab receives. `me` is the logged-in user's display name. */
@@ -28,6 +31,7 @@ const TABS: { id: string; label: string; icon: IconName; View: (props: TabProps)
 export function WorkspacePage({ projectId, tab }: { projectId: string; tab: string }) {
   const { projects, updateProject, user } = useStore();
   const project = projects.find((p) => p.id === projectId);
+  const t = useT();
   const activeTab = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     activeTab.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -38,14 +42,14 @@ export function WorkspacePage({ projectId, tab }: { projectId: string; tab: stri
       <div className="page">
         <Topbar />
         <main className="container">
-          <h1>Projekt nicht gefunden</h1>
-          <a href="#/projects">Zurück zu den Projekten</a>
+          <h1>{t("Projekt nicht gefunden")}</h1>
+          <a href="#/projects">{t("Zurück zu den Projekten")}</a>
         </main>
       </div>
     );
   }
 
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0]!;
+  const active = TABS.find((x) => x.id === tab) ?? TABS[0]!;
   const openQuestions = project.questions.filter((q) => !q.answer).length;
   const pendingDrafts = project.customer.filter((m) => m.draft && !m.sentAt && !m.review).length;
 
@@ -54,24 +58,30 @@ export function WorkspacePage({ projectId, tab }: { projectId: string; tab: stri
       <Topbar>
         <span className="topbar__project">{project.name}</span>
         <nav className="tabs">
-          {TABS.map((t) => (
+          {TABS.map((x) => (
             <a
-              key={t.id}
-              ref={t.id === active.id ? activeTab : undefined}
-              aria-current={t.id === active.id ? "page" : undefined}
-              href={`#/p/${project.id}/${t.id}`}
-              className={`tab ${t.id === active.id ? "tab--active" : ""}`}
+              key={x.id}
+              ref={x.id === active.id ? activeTab : undefined}
+              aria-current={x.id === active.id ? "page" : undefined}
+              href={`#/p/${project.id}/${x.id}`}
+              className={`tab ${x.id === active.id ? "tab--active" : ""}`}
             >
-              <Icon name={t.icon} size={16} />
-              {t.label}
-              {t.id === "board" && openQuestions > 0 && <span className="tab__count">{openQuestions}</span>}
-              {t.id === "customer" && pendingDrafts > 0 && <span className="tab__count">{pendingDrafts}</span>}
+              <Icon name={x.icon} size={16} />
+              <T k={x.label} />
+              {x.id === "board" && openQuestions > 0 && (
+                <span className="tab__count" title={t("{n} offene Rückfragen", { n: openQuestions })}>{openQuestions}</span>
+              )}
+              {x.id === "customer" && pendingDrafts > 0 && (
+                <span className="tab__count" title={t("{n} Entwürfe warten auf Freigabe", { n: pendingDrafts })}>{pendingDrafts}</span>
+              )}
             </a>
           ))}
         </nav>
       </Topbar>
       <main className="workspace">
-        <active.View project={project} update={(fn) => updateProject(project.id, fn)} me={user?.name ?? "Gast"} />
+        <TeamProvider project={project} me={user?.name ?? t("Gast")}>
+          <active.View project={project} update={(fn) => updateProject(project.id, fn)} me={user?.name ?? t("Gast")} />
+        </TeamProvider>
       </main>
     </div>
   );
