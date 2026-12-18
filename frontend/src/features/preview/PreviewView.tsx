@@ -1,119 +1,80 @@
-import { useRef, useState } from "react";
-import type { PeerInfo, View } from "../../../../shared/protocol";
-import { Icon } from "../../components/Icon";
-import { ROLES } from "../../lib/roles";
-import { logEntry } from "../../lib/store";
-import type { Agent, Role } from "../../lib/types";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TabProps } from "../../pages/WorkspacePage";
-import { CursorLayer } from "../cursors/CursorLayer";
-import { usePresence } from "../presence/usePresence";
-import { BookingDemo, ELEMENT_LABEL, type ElementId, type PickHandlers } from "./BookingDemo";
-import { FLOW_NODES, ROLE_NODE, type NodeId } from "./flow";
-import { FlowDiagram } from "./FlowDiagram";
-import { Inspector, type InspectorTab, type Selection } from "./Inspector";
-import { ROLE_ELEMENT, clock } from "./labels";
-import { PointSpeakPopover } from "./PointSpeakPopover";
-import { PresenceMenu } from "./PresenceMenu";
+import { BackendCanvas } from "./BackendCanvas";
+import { FrontendCanvas } from "./FrontendCanvas";
+import { Glyph } from "./glyphs";
+import { BACKEND_PANEL, BACKEND_TEAM, BRANCH_STATUS, FRONTEND_PANEL, FRONTEND_SELECTION, NODE_SELECTION, ONLINE, PEOPLE } from "./mock";
+import { Avatar, PresenceMenu, type View } from "./PresenceMenu";
 import { PreviewNav } from "./PreviewNav";
-import { userTicket } from "./ticket";
-import "./preview.css";
+import { SidePanel, SideSection, type Reveal } from "./SidePanel";
+import "./workspace.css";
 
-const PAGE_URL = "bistro-wien.at/reservieren";
+const ZOOM_MIN = 10;
+const ZOOM_MAX = 200;
+const ZOOM_STEPS = [10, 25, 50, 75, 100, 125, 150, 200];
 
-/** Groups items by the area they are on. */
-function byArea<T>(items: T[], area: (item: T) => string | null | undefined): Record<string, T[]> {
-  const out: Record<string, T[]> = {};
-  for (const item of items) {
-    const a = area(item);
-    if (a) (out[a] ??= []).push(item);
-  }
-  return out;
-}
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
+/** Next preset above or below the current zoom. */
+const stepZoom = (z: number, dir: 1 | -1) =>
+  (dir > 0 ? ZOOM_STEPS.find((s) => s > z) : [...ZOOM_STEPS].reverse().find((s) => s < z)) ?? z;
+
+type ToolId = "select" | "frame" | "text" | "node" | "connect" | "note" | "comment";
+
+const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
+  frontend: [
+    { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
+    { id: "frame", label: "Rahmen", icon: <Glyph.Frame /> },
+    { id: "text", label: "Text", icon: <Glyph.Text /> },
+    { id: "note", label: "Haftnotiz", icon: <Glyph.Note /> },
+    { id: "comment", label: "Kommentar", icon: <Glyph.Comment /> },
+  ],
+  backend: [
+    { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
+    { id: "node", label: "Node hinzufügen", icon: <Glyph.AddNode /> },
+    { id: "connect", label: "Verbindung ziehen", icon: <Glyph.Connect /> },
+    { id: "note", label: "Haftnotiz", icon: <Glyph.Note /> },
+    { id: "comment", label: "Kommentar", icon: <Glyph.Comment /> },
+  ],
+};
 
 /**
- * Preview tab: a Figma-like canvas for the page (frontend) and an n8n-like flow for the logic
- * (backend). Everyone in the room sees each other's cursors, what they point at and their
- * comments (F03); agents show where they work (F05); Point & Speak (F08) and Abnahme (F09).
+ * Preview tab, one to one after the workspace design, in a light theme: the page on a canvas
+ * (frontend) and the realtime backend as a flow (backend). All content is mocked in mock.ts
+ * for now; later the live room and the backend deliver it.
  */
-export function PreviewView({ project, update, me }: TabProps) {
+export function PreviewView({ project }: TabProps) {
   const [view, setView] = useState<View>("frontend");
-  const presence = usePresence({ roomId: `project-${project.id}`, name: me, view });
-  const { peers, comments, bindCursor, stageRef, canvasRef, sendComment, status } = presence;
-
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [tool, setTool] = useState<ToolId>("select");
   const [navCollapsed, setNavCollapsed] = useState(false);
-  const [tab, setTab] = useState<InspectorTab>("auswahl");
-  const [selectedEl, setSelectedEl] = useState<ElementId>("guests");
-  const [selectedNode, setSelectedNode] = useState<NodeId>("rule");
-  const [pointMode, setPointMode] = useState(false);
-  const [popover, setPopover] = useState<{ id: ElementId; top: number; left: number } | null>(null);
-  const [created, setCreated] = useState("");
+  const [zoom, setZoom] = useState(100);
+  const canvasRef = useRef<HTMLElement>(null);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const [playing, setPlaying] = useState(false);
   const [copied, setCopied] = useState(false);
-  const commentRef = useRef<HTMLTextAreaElement>(null);
-  const aiRef = useRef<HTMLTextAreaElement>(null);
 
-  const sameView = peers.filter((p) => p.view === view);
-  const peopleByArea = byArea(sameView, (p) => p.area);
-  const commentsHere = comments.filter((c) => c.view === view);
-  const commentsByArea = byArea(commentsHere, (c) => c.area);
-  const commentCount = Object.fromEntries(Object.entries(commentsByArea).map(([k, v]) => [k, v.length]));
-
-  const active = project.agents.filter((a) => a.status === "working" || a.status === "waiting");
-  const elementAgents = byArea<Agent>(active, (a) => ROLE_ELEMENT[a.role]);
-  const nodeAgents = byArea<Agent>(active, (a) => ROLE_NODE[a.role]);
-
-  const area = view === "frontend" ? selectedEl : selectedNode;
-  const node = FLOW_NODES.find((n) => n.id === selectedNode)!;
-  const selection: Selection =
-    view === "frontend"
-      ? { area, label: ELEMENT_LABEL[selectedEl], sub: `Seite Reservieren · ${PAGE_URL}`, icon: "draw_abstract", details: [] }
-      : { area, label: node.label, sub: node.sub, icon: node.icon, details: node.details };
+  // Ctrl or Cmd plus mouse wheel (and trackpad pinch) zooms the canvas instead of the browser page.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => clampZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
 
   const switchView = (next: View) => {
     setView(next);
-    setPointMode(false);
-    setPopover(null);
+    setTool("select");
   };
 
-  const select = (id: string) => {
-    if (view === "frontend") setSelectedEl(id as ElementId);
-    else setSelectedNode(id as NodeId);
-    setTab("auswahl");
-  };
+  const focus = (target: Reveal["target"]) => setReveal((r) => ({ target, n: (r?.n ?? 0) + 1 }));
 
-  const focusInput = (ref: typeof commentRef) => {
-    setTab("auswahl");
-    requestAnimationFrame(() => ref.current?.focus());
-  };
-
-  const addTicket = (title: string, description: string, how: string) => {
-    const role: Role = view === "backend" ? "backend" : "frontend";
-    const t = { ...userTicket(project, title, description), role };
-    update((p) => ({
-      ...p,
-      tickets: [...p.tickets, t],
-      log: [...p.log, logEntry(me, `${me} hat ${t.key} ${how} an den ${ROLES[role].label}-Agenten geschickt`, "zuweisung")],
-    }));
-    return t.key;
-  };
-
-  const askAi = (wish: string) =>
-    addTicket(
-      `${selection.label}: ${wish.slice(0, 60)}`,
-      `Aus der Vorschau (${view === "frontend" ? PAGE_URL : "Buchungs-Flow"}).\n\nElement: ${selection.label}\nWunsch: ${wish}`,
-      "per AI-Assistent",
-    );
-
-  const createFromPoint = (wish: string) => {
-    if (!popover) return;
-    const label = ELEMENT_LABEL[popover.id];
-    const key = addTicket(
-      `${label}: ${wish.slice(0, 60)}`,
-      `Point & Speak in der Vorschau (${PAGE_URL}).\n\nElement: ${label}\nWunsch: ${wish}`,
-      "per Point & Speak",
-    );
-    setPopover(null);
-    setCreated(key);
+  const pickTool = (id: ToolId) => {
+    setTool(id);
+    if (id === "comment") focus("comment");
   };
 
   const share = async () => {
@@ -126,221 +87,154 @@ export function PreviewView({ project, update, me }: TabProps) {
     }
   };
 
-  const h: PickHandlers = {
-    pointMode,
-    selected: popover?.id ?? selectedEl,
-    badges: elementAgents,
-    people: peopleByArea,
-    commentCount,
-    onSelect: select,
-    onPick: (id, el) => {
-      const stage = stageRef.current!.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      const left = Math.max(8, Math.min(r.left - stage.left, stage.width - 336));
-      setSelectedEl(id);
-      setPopover({ id, top: r.bottom - stage.top + 8, left });
-      setCreated("");
-    },
-  };
-
-  const feed = [...project.log].sort((a, b) => b.at - a.at).slice(0, 3);
-
   return (
-    <div className={`preview preview--${view}`}>
-      <header className="pv-bar">
-        <div className="seg" role="tablist" aria-label="Ansicht">
-          <button className={view === "frontend" ? "seg--on" : ""} onClick={() => switchView("frontend")}>
-            <Icon name="draw_abstract" size={15} />
+    <div className="ws">
+      <header className="ws-bar">
+        <div className="ws-bar__left">
+          <Glyph.Logo />
+          <span className="ws-bar__brand">Ensemble</span>
+          <span className="ws-bar__slash">/</span>
+          <span className="ws-bar__project">{project.name}</span>
+          <span className="ws-muted">· {view === "frontend" ? "Website" : "Realtime-Backend"}</span>
+        </div>
+
+        <nav className="ws-switch" aria-label="Ansicht wechseln">
+          <button type="button" className={view === "frontend" ? "ws-switch--on" : ""} aria-current={view === "frontend" ? "page" : undefined} onClick={() => switchView("frontend")}>
+            <Glyph.Frontend />
             Frontend
           </button>
-          <button className={view === "backend" ? "seg--on" : ""} onClick={() => switchView("backend")}>
-            <Icon name="flowchart" size={15} />
+          <button type="button" className={view === "backend" ? "ws-switch--on" : ""} aria-current={view === "backend" ? "page" : undefined} onClick={() => switchView("backend")}>
+            <Glyph.Backend />
             Backend
           </button>
-        </div>
-        <span className="pv-bar__path">
+        </nav>
+
+        <div className="ws-bar__right">
           {view === "frontend" ? (
             <>
-              Seiten / <b>Reservieren</b>
+              <PresenceMenu onShowView={switchView} />
+              <button
+                type="button"
+                className={`ws-play ${playing ? "ws-play--on" : ""}`}
+                aria-label={playing ? "Vorschau beenden" : "Vorschau abspielen"}
+                aria-pressed={playing}
+                onClick={() => setPlaying((v) => !v)}
+              >
+                {playing ? <Glyph.Stop /> : <Glyph.Play />}
+              </button>
             </>
           ) : (
             <>
-              Flows / <b>Reservierung</b>
+              <ul className="ws-online" aria-label="Gerade online">
+                {ONLINE.map((id) => (
+                  <li key={id} title={PEOPLE[id].name}>
+                    <Avatar p={PEOPLE[id]} size={30} ring="var(--ws-panel)" />
+                  </li>
+                ))}
+              </ul>
+              <span className="ws-branch">
+                <span className="ws-dot" />
+                {BRANCH_STATUS}
+              </span>
             </>
           )}
-        </span>
-
-        <div className="pv-bar__right">
-          {view === "frontend" && (
-            <div className="seg">
-              <button className={device === "desktop" ? "seg--on" : ""} onClick={() => setDevice("desktop")}>
-                Desktop
-              </button>
-              <button className={device === "mobile" ? "seg--on" : ""} onClick={() => setDevice("mobile")}>
-                Mobil
-              </button>
-            </div>
-          )}
-          <button className="btn btn--sm" onClick={share}>
-            <Icon name={copied ? "check_circle" : "join"} size={15} />
+          <button type="button" className="ws-share" onClick={share}>
             {copied ? "Link kopiert" : "Teilen"}
           </button>
-          <PresenceMenu presence={presence} me={me} view={view} agents={project.agents} onShowView={switchView} />
         </div>
       </header>
 
-      <div className={`pv-body ${view === "frontend" && !navCollapsed ? "" : "pv-body--narrow"}`}>
-        {view === "frontend" ? (
-          <PreviewNav
-            collapsed={navCollapsed}
-            onCollapse={setNavCollapsed}
-            selected={selectedEl}
-            onSelect={select}
-            people={peopleByArea}
-            badges={elementAgents}
-            commentCount={commentCount}
-          />
-        ) : (
-          <nav className="pnav pnav--rail" aria-label="Flows">
-            <span className="pnav__icon pnav__icon--on" title="Flow: Reservierung">
-              <Icon name="flowchart" size={18} />
-            </span>
-          </nav>
-        )}
+      <div className="ws-body">
+        {view === "frontend" && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} />}
 
-        <div className="pv-center">
-          <div className="pv-canvas" ref={canvasRef}>
-            {view === "frontend" ? (
-              <div className="pv-canvas__inner">
-                {pointMode && (
-                  <p className="pv-banner">
-                    <Icon name="ads_click" size={16} />
-                    Element anklicken und den Wunsch per Sprache oder Klick beschreiben.
-                  </p>
-                )}
-                {created && (
-                  <p className="pv-banner pv-banner--ok">
-                    <Icon name="check_circle" size={16} />
-                    Ticket {created} im Backlog angelegt.
-                  </p>
-                )}
-                <div className={`pv-stage pv-stage--${device}`} ref={stageRef}>
-                  <div className={`browser browser--${device} ${pointMode ? "pv-point" : ""}`}>
-                    <div className="browser__bar">
-                      <span className="browser__dots">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                      <span className="browser__url">
-                        <Icon name="key_vertical" size={13} />
-                        {PAGE_URL}
-                      </span>
-                      <span className="badge badge--ok">Vorschau</span>
-                    </div>
-                    <div className="browser__page">
-                      <BookingDemo h={h} />
-                    </div>
-                  </div>
-
-                  {popover && (
-                    <PointSpeakPopover
-                      key={popover.id}
-                      label={ELEMENT_LABEL[popover.id]}
-                      pos={popover}
-                      onClose={() => setPopover(null)}
-                      onCreate={createFromPoint}
-                    />
-                  )}
-                  <CursorLayer peers={sameView} bindCursor={bindCursor} />
-                </div>
-              </div>
-            ) : (
-              <div className="pv-canvas__inner">
-                <FlowDiagram
-                  stageRef={stageRef}
-                  selected={selectedNode}
-                  onSelect={select}
-                  people={peopleByArea}
-                  badges={nodeAgents}
-                  commentCount={commentCount}
-                  cursors={sameView}
-                  bindCursor={bindCursor}
-                />
-                <section className="pv-strip">
-                  <span className="pv-strip__title">
-                    <Icon name="browse_activity" size={15} /> Letzte Aktivität
-                  </span>
-                  {feed.length === 0 ? (
-                    <span className="small muted">Noch keine Einträge.</span>
-                  ) : (
-                    feed.map((e) => (
-                      <span key={e.id} className="pv-strip__item">
-                        <span className={`feed__kind feed__kind--${e.kind}`} />
-                        <span className="pv-strip__text">{e.text}</span>
-                        <span className="small muted">{clock(e.at)}</span>
-                      </span>
-                    ))
-                  )}
-                </section>
-              </div>
-            )}
+        <main className={`ws-canvas ws-canvas--${view}`} ref={canvasRef}>
+          <div className="ws-stage">
+            <div className="ws-zoom" style={{ zoom: zoom / 100 }}>
+              {view === "frontend" ? <FrontendCanvas /> : <BackendCanvas />}
+            </div>
           </div>
 
-          <div className="pv-dock" role="toolbar" aria-label="Werkzeuge">
-            <button
-              className={`pv-dock__btn ${!pointMode ? "pv-dock__btn--on" : ""}`}
-              onClick={() => {
-                setPointMode(false);
-                setPopover(null);
-              }}
-              title="Auswählen"
-            >
-              <Icon name="adjust" size={18} />
-              <span>Auswählen</span>
-            </button>
-            {view === "frontend" && (
+          <div className="ws-dock" role="toolbar" aria-label="Werkzeuge">
+            {TOOLS[view].map((t) => (
               <button
-                className={`pv-dock__btn ${pointMode ? "pv-dock__btn--on" : ""}`}
-                onClick={() => {
-                  setPointMode((v) => !v);
-                  setPopover(null);
-                }}
-                title="Point & Speak"
+                key={t.id}
+                type="button"
+                className={`ws-tool ${tool === t.id ? "ws-tool--on" : ""}`}
+                aria-label={t.label}
+                aria-pressed={tool === t.id}
+                title={t.label}
+                onClick={() => pickTool(t.id)}
               >
-                <Icon name="ads_click" size={18} />
-                <span>Point &amp; Speak</span>
+                {t.icon}
               </button>
-            )}
-            <span className="pv-dock__sep" />
-            <button className="pv-dock__btn" onClick={() => focusInput(commentRef)} title="Kommentar">
-              <Icon name="comment_bank" size={18} />
-              <span>Kommentar</span>
-            </button>
-            <button className="pv-dock__btn pv-dock__btn--ai" onClick={() => focusInput(aiRef)} title="AI fragen">
-              <Icon name="auto_awesome_motion" size={18} />
-              <span>AI fragen</span>
+            ))}
+            <span className="ws-dock__sep" />
+            <div className="ws-zoomer" role="group" aria-label="Zoom">
+              <button type="button" aria-label="Verkleinern" title="Verkleinern" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => stepZoom(z, -1))}>
+                −
+              </button>
+              <button type="button" className="ws-zoomer__value" aria-label={`Zoom ${zoom} Prozent, auf 100 Prozent zurücksetzen`} title="Auf 100 % zurücksetzen" onClick={() => setZoom(100)}>
+                {zoom}%
+              </button>
+              <button type="button" aria-label="Vergrößern" title="Vergrößern" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => stepZoom(z, 1))}>
+                +
+              </button>
+            </div>
+            <span className="ws-dock__sep" />
+            <button type="button" className="ws-ai-btn" onClick={() => focus("ai")}>
+              <Glyph.Sparkle />
+              {view === "frontend" ? "AI fragen" : "Flow mit AI erklären"}
             </button>
           </div>
-        </div>
+        </main>
 
-        <Inspector
-          project={project}
-          update={update}
-          me={me}
-          view={view}
-          tab={tab}
-          onTab={setTab}
-          selection={selection}
-          here={(peopleByArea[area] ?? []) as PeerInfo[]}
-          agents={(view === "frontend" ? elementAgents : nodeAgents)[area] ?? []}
-          comments={commentsByArea[area] ?? []}
-          online={status === "online"}
-          onComment={(text) => sendComment(area, text)}
-          onAsk={askAi}
-          commentRef={commentRef}
-          aiRef={aiRef}
-        />
+        {view === "frontend" ? (
+          <SidePanel key="frontend" label="Auswahl, Kommentare und AI" data={FRONTEND_PANEL} reveal={reveal}>
+            <SideSection title={<span className="ws-label">Ausgewählt</span>}>
+              <p className="ws-side__title">{FRONTEND_SELECTION.title}</p>
+              <div className="ws-chips">
+                {FRONTEND_SELECTION.chips.map((c) => (
+                  <span key={c.who} className="ws-chip">
+                    <Avatar p={PEOPLE[c.who]} size={20} />
+                    {c.text}
+                  </span>
+                ))}
+              </div>
+            </SideSection>
+          </SidePanel>
+        ) : (
+          <SidePanel key="backend" label="Node, Team, Kommentare und AI" data={BACKEND_PANEL} reveal={reveal}>
+            <SideSection title={<span className="ws-label">Ausgewählter Node</span>}>
+              <p className="ws-side__title ws-side__title--tight">{NODE_SELECTION.title}</p>
+              <p className="ws-side__file ws-mono">{NODE_SELECTION.file}</p>
+              <div className="ws-kv">
+                {NODE_SELECTION.details.map(([k, v]) => (
+                  <span key={k} className="ws-kv__row">
+                    <span className="ws-muted">{k}</span>
+                    <span>{v}</span>
+                  </span>
+                ))}
+              </div>
+            </SideSection>
+            <SideSection title="Wer arbeitet woran">
+              <div className="ws-team">
+                {BACKEND_TEAM.map((row) => (
+                  <div key={row.who} className="ws-team__row">
+                    <Avatar p={PEOPLE[row.who]} size={24} />
+                    <span className="ws-team__name">{PEOPLE[row.who].name}</span>
+                    {row.open ? (
+                      <button type="button" className="ws-link" onClick={() => switchView(row.open!)}>
+                        {row.where}
+                      </button>
+                    ) : (
+                      <span className="ws-muted">{row.where}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </SideSection>
+          </SidePanel>
+        )}
       </div>
     </div>
   );

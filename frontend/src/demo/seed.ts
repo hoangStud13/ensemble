@@ -1,10 +1,21 @@
 // Demo project "Bistro Wien" (project.md §5). The project knowledge itself lives in the markdown files.
-import buchungsregel from "./bistro-wien/buchungsregel.md?raw";
-import angebot from "./bistro-wien/angebot.md?raw";
-import kickoff from "./bistro-wien/meeting-kickoff.md?raw";
 import { buildAgents, planTickets, uid } from "../lib/plan";
 import type { Project } from "../lib/types";
 import { demoMessages } from "./customer";
+
+// Every markdown file in bistro-wien/ becomes a note; its title is the first "# " heading.
+const NOTES = import.meta.glob<string>("./bistro-wien/*.md", { query: "?raw", import: "default", eager: true });
+
+/** Which connector or upload each note came from (the rest counts as project notes). */
+const SOURCE_OF: Record<string, string> = {
+  "buchungsregel.md": "s1",
+  "bistro-wien.md": "s1",
+  "frau-huber.md": "s1",
+  "meeting-kickoff.md": "s2",
+  "online-reservierung.md": "s2",
+  "go-live.md": "s2",
+  "angebot.md": "s3",
+};
 
 export function demoProject(): Project {
   const now = Date.now();
@@ -46,15 +57,20 @@ export function demoProject(): Project {
     description: "Online-Reservierung für die Website des Bistros. Buchungsregel nach Gästezahl, Admin-Ansicht für Anfragen.",
     createdAt: now - 1000 * 60 * 60 * 3,
     sources: [
-      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail · huber@bistro-wien.at", docs: 4 },
-      { id: "s2", kind: "mcp", connector: "drive", name: "Drive · Kickoff-Notizen", docs: 1 },
+      { id: "s1", kind: "mcp", connector: "gmail", name: "Gmail · huber@bistro-wien.at", docs: 3 },
+      { id: "s2", kind: "mcp", connector: "drive", name: "Drive · Kickoff-Notizen", docs: 3 },
       { id: "s3", kind: "upload", name: "angebot.md", docs: 1 },
     ],
-    brain: [
-      { id: uid(), title: "Buchungsregel", content: buchungsregel, sourceId: "s1" },
-      { id: uid(), title: "Angebot v1", content: angebot, sourceId: "s3" },
-      { id: uid(), title: "Kickoff-Meeting", content: kickoff, sourceId: "s2" },
-    ],
+    brain: Object.entries(NOTES).map(([path, content]) => {
+      const file = path.split("/").pop()!;
+      return {
+        id: uid(),
+        title: /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.replace(/\.md$/, ""),
+        path: file,
+        content,
+        sourceId: SOURCE_OF[file],
+      };
+    }),
     agents,
     members: [],
     tickets,
@@ -68,9 +84,31 @@ export function demoProject(): Project {
       },
     ],
     log: [
-      { id: uid(), at: now - 1000 * 60 * 90, who: "PM-Agent", text: "Hat 7 Tickets aus dem Second Brain geplant", kind: "agent" },
-      { id: uid(), at: now - 1000 * 60 * 40, who: "Backend-Agent", text: "Datenmodell fertig, an QA übergeben", kind: "agent" },
+      { id: uid(), at: now - 1000 * 60 * 90, who: pm.name, text: `${pm.name} hat 7 Tickets aus dem Second Brain geplant`, kind: "agent" },
+      { id: uid(), at: now - 1000 * 60 * 60, who: pm.name, text: `${pm.name} → ${be.name}: ${tickets[1].key} zugewiesen`, kind: "agent", from: pm.id, to: be.id },
+      { id: uid(), at: now - 1000 * 60 * 40, who: be.name, text: `${be.name} → ${qa.name}: ${tickets[1].key} übergeben`, kind: "agent", from: be.id, to: qa.id },
+      { id: uid(), at: now - 1000 * 60 * 20, who: pm.name, text: `${pm.name} → ${fe.name}: ${tickets[4].key} zugewiesen`, kind: "agent", from: pm.id, to: fe.id },
     ],
     customer: demoMessages(),
   };
+}
+
+/** Older browser snapshots only contain three plain Markdown files. Keep all user edits. */
+export function upgradeDemo(p: Project): Project {
+  if (p.id !== "bistro-wien") return p;
+  const previous = new Set(p.brain.map(d => d.title));
+  if (!["Buchungsregel", "Kickoff-Meeting", "Angebot v1"].every(t => previous.has(t))) return p;
+  const seed = demoProject().brain;
+  const additions = seed.filter(d => !previous.has(d.title));
+  const existing = p.brain.map(d => {
+    const next = seed.find(n => n.title === d.title && n.sourceId === d.sourceId);
+    if (!next || next.content === d.content || d.original !== undefined) return d;
+    // Only enrich exact copies of the previous demo templates. Never replace edited notes.
+    const normalize = (text: string) => text.replace(/\r/g, "").trim();
+    const previousTemplate = normalize(next.content).replace(/^(description|beauftragt): .*\n/gm, "");
+    return normalize(d.content) === previousTemplate ? { ...d, content: next.content } : d;
+  });
+  if (!additions.length && existing.every((d, i) => d === p.brain[i])) return p;
+  const brain = [...existing, ...additions];
+  return { ...p, brain, sources: p.sources.map(s => ({ ...s, docs: brain.filter(d => d.sourceId === s.id).length })) };
 }
