@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Glyph } from "./glyphs";
+import type { OutlineItem } from "./inspect";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(true);
@@ -26,10 +27,15 @@ interface Props {
   /** The page shown in the frame; only this one is highlighted */
   page: string;
   onOpen: (page: string) => void;
+  /** Sections of the page in the frame, reported by the page itself */
+  outline: OutlineItem[];
+  /** Section of the picked element */
+  selectedId: number | null;
+  onFocus: (id: number) => void;
 }
 
-/** Left column of the frontend view: the pages and files the agents built. */
-export function PreviewNav({ collapsed, onCollapse, files, page, onOpen }: Props) {
+/** Left column of the frontend view: the pages the agents built, the sections of the open page, the other files. */
+export function PreviewNav({ collapsed, onCollapse, files, page, onOpen, outline, selectedId, onFocus }: Props) {
   if (collapsed) {
     return (
       <aside className="ws-nav ws-nav--rail" aria-label="Seiten und Dateien">
@@ -66,6 +72,25 @@ export function PreviewNav({ collapsed, onCollapse, files, page, onOpen }: Props
           </button>
         ))}
       </Section>
+
+      {pages.length > 0 && (
+        <Section title="Ebenen">
+          {outline.length === 0 && <p className="ws-nav__empty">Keine Abschnitte erkannt.</p>}
+          {outline.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={`ws-nav__layer ws-nav__layer--pick ${item.id === selectedId ? "ws-nav__layer--picked" : ""}`}
+              style={{ paddingLeft: 28 + item.depth * 14 }}
+              aria-pressed={item.id === selectedId}
+              title={`${item.label} (<${item.tag}>)`}
+              onClick={() => onFocus(item.id)}
+            >
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </Section>
+      )}
 
       {others.length > 0 && (
         <Section title="Dateien">

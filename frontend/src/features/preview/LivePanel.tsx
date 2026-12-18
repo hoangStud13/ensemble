@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useBuild } from "../../lib/build";
 import { Glyph } from "./glyphs";
 import { Avatar, faceOf } from "./PresenceMenu";
+import { selectionPrefix, type Selection } from "./inspect";
 import { SideSection, type Reveal } from "./SidePanel";
 
 const PHASE_TITLE = {
@@ -25,7 +26,7 @@ function onEnter(send: () => void) {
  * the confirmation of everyone present and questions to the team. Notes and questions open
  * only when the team has finished its run. Every member has to confirm.
  */
-export function LivePanel({ reveal }: { reveal: Reveal | null }) {
+export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Reveal | null; selection: Selection | null; onClearSelection: () => void }) {
   const { state, me, meId, busy, actionError, sendFeedback, ask, confirm } = useBuild();
   const [collapsed, setCollapsed] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
@@ -72,7 +73,8 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
   const sendNote = async () => {
     const text = note.trim();
     if (!text || !open) return;
-    if (await sendFeedback(text)) setNote((n) => (n.trim() === text ? "" : n));
+    // A note on a picked element says where it belongs, for the people and for the agents.
+    if (await sendFeedback(selection ? selectionPrefix(selection) + text : text)) setNote((n) => (n.trim() === text ? "" : n));
   };
 
   const sendQuestion = async () => {
@@ -89,6 +91,17 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
         </button>
         <span>Details</span>
       </div>
+
+      {selection && (
+        <SideSection title={<span className="ws-label">Ausgewählt</span>}>
+          <p className="ws-side__title ws-side__title--tight">{selection.label}</p>
+          <p className="ws-hint">{[selection.page, selection.section].filter(Boolean).join(" › ")}</p>
+          <p className="ws-hint">{open ? "Eine Anmerkung bezieht sich jetzt auf dieses Element." : "Anmerkungen dazu sind möglich, sobald das Team fertig ist."}</p>
+          <button type="button" className="ws-link" onClick={onClearSelection}>
+            Auswahl aufheben
+          </button>
+        </SideSection>
+      )}
 
       <SideSection title={<span className="ws-label">Status</span>}>
         <p className="ws-side__title">
@@ -141,7 +154,7 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
             id="ws-comment-input"
             ref={noteRef}
             className="ws-input"
-            placeholder={review ? "Was soll das Team verbessern?" : phase === "approved" ? "Anmerkung öffnet die Durchsicht wieder" : "Gesperrt"}
+            placeholder={selection && open ? "Anmerkung zu diesem Element" : review ? "Was soll das Team verbessern?" : phase === "approved" ? "Anmerkung öffnet die Durchsicht wieder" : "Gesperrt"}
             value={note}
             disabled={!open}
             onChange={(e) => setNote(e.target.value)}

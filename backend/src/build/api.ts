@@ -1,3 +1,4 @@
+import { withInspector } from "./inspector";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname } from "node:path";
@@ -550,8 +551,10 @@ export function createBuildApi(store: ProjectStore, runner: BuildRunner, auth: A
     const file = path || "index.html";
     const state = await store.get(id);
     if (!state?.site || !isSitePath(file) || !state.site.files.includes(file)) throw new HttpError(404, "Nicht gefunden.");
-    const data = await store.storage.get(store.siteKey(id, file));
-    if (!data) throw new HttpError(404, "Nicht gefunden.");
+    const stored = await store.storage.get(store.siteKey(id, file));
+    if (!stored) throw new HttpError(404, "Nicht gefunden.");
+    // Pages get the inspector, so the preview can list their sections and let people pick an element.
+    const data = extname(file) === ".html" ? withInspector(stored) : stored;
     res
       .writeHead(200, {
         "Content-Type": SITE_TYPES[extname(file)] ?? "application/octet-stream",

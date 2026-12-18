@@ -1,6 +1,8 @@
+import { useEffect, useRef } from "react";
 import type { BuildState } from "../../../../shared/build";
 import type { BuildStatus } from "../../lib/build";
 import { API_BASE } from "../../lib/config";
+import { parseInspectorMessage, type FocusRequest, type OutlineItem, type Selection } from "./inspect";
 
 interface Props {
   status: BuildStatus;
@@ -9,6 +11,14 @@ interface Props {
   page: string;
   /** True while the canvas is in play mode: the frame fills the stage */
   playing: boolean;
+  /** A click in the page picks an element; off, the page works like in a browser */
+  selectMode: boolean;
+  /** Scroll to this section and pick it */
+  focus: FocusRequest | null;
+  /** Changes when the picked element was dropped outside the frame */
+  cleared: number;
+  onOutline: (page: string, items: OutlineItem[]) => void;
+  onSelect: (selection: Selection | null) => void;
 }
 
 function Placeholder({ title, text }: { title: string; text: string }) {
@@ -24,7 +34,37 @@ function Placeholder({ title, text }: { title: string; text: string }) {
  * The page the agents built, served as static files by the server. It runs in a sandboxed frame:
  * scripts and forms work, but the page cannot reach the app around it.
  */
-export function LiveCanvas({ status, state, page, playing }: Props) {
+export function LiveCanvas({ status, state, page, playing, selectMode, focus, cleared, onOutline, onSelect }: Props) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const send = (message: object) => frameRef.current?.contentWindow?.postMessage(message, "*");
+  const modeRef = useRef(selectMode);
+  modeRef.current = selectMode;
+  const handlers = useRef({ onOutline, onSelect });
+  handlers.current = { onOutline, onSelect };
+
+  // The page reports its sections after every load and change; each report gets the current mode back.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      const message = parseInspectorMessage(e.data);
+      if (!message) return;
+      if (message.type === "outline") {
+        handlers.current.onOutline(message.page, message.items);
+        send({ type: "ensemble:mode", select: modeRef.current });
+      } else handlers.current.onSelect(message.selection);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  useEffect(() => send({ type: "ensemble:mode", select: selectMode }), [selectMode]);
+  useEffect(() => {
+    if (focus) send({ type: "ensemble:focus", id: focus.id });
+  }, [focus]);
+  useEffect(() => {
+    if (cleared > 0) send({ type: "ensemble:clear" });
+  }, [cleared]);
+
   if (!state) {
     return status === "offline" ? (
       <Placeholder title="Server nicht erreichbar" text="Die Vorschau braucht den Ensemble-Server. Die Verbindung wird automatisch neu aufgebaut." />
@@ -64,7 +104,7 @@ export function LiveCanvas({ status, state, page, playing }: Props) {
           </span>
         )}
       </div>
-      <iframe key={page} className="ws-frame__page" title={`Vorschau ${page}`} src={src} sandbox="allow-scripts allow-forms" />
+      <iframe key={page} ref={frameRef} className="ws-frame__page" title={`Vorschau ${page}`} src={src} sandbox="allow-scripts allow-forms" />
     </div>
   );
 }

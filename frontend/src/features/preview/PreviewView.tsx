@@ -4,6 +4,7 @@ import type { TabProps } from "../../pages/WorkspacePage";
 import { BackendCanvas } from "./BackendCanvas";
 import { useBuild } from "../../lib/build";
 import { Glyph } from "./glyphs";
+import type { FocusRequest, OutlineItem, Selection } from "./inspect";
 import { LiveCanvas } from "./LiveCanvas";
 import { LivePanel } from "./LivePanel";
 import { PresenceMenu, type View } from "./PresenceMenu";
@@ -20,13 +21,14 @@ const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.roun
 const stepZoom = (z: number, dir: 1 | -1) =>
   (dir > 0 ? ZOOM_STEPS.find((s) => s > z) : [...ZOOM_STEPS].reverse().find((s) => s < z)) ?? z;
 
-type ToolId = "select" | "comment";
+type ToolId = "select" | "use" | "comment";
 
 /** The backend view is a fixed illustration, so it has no tools beyond zoom. */
 const TOOLS: Record<View, { id: ToolId; label: string; icon: ReactNode }[]> = {
   frontend: [
-    { id: "select", label: "Auswählen", icon: <Glyph.Pointer /> },
-    { id: "comment", label: "Anmerkung", icon: <Glyph.Comment /> },
+    { id: "select", label: "Element auswählen", icon: <Glyph.Pointer /> },
+    { id: "use", label: "Seite bedienen (Links und Formulare funktionieren)", icon: <Glyph.Frontend /> },
+    { id: "comment", label: "Anmerkung zum ausgewählten Element", icon: <Glyph.Comment /> },
   ],
   backend: [],
 };
@@ -64,6 +66,28 @@ export function PreviewView({ project }: TabProps) {
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // What the page in the frame reports about itself: its sections and the element a person picked.
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [focusReq, setFocusReq] = useState<FocusRequest | null>(null);
+  const [cleared, setCleared] = useState(0);
+  const version = state?.site?.version ?? 0;
+  useEffect(() => {
+    // A new page or a new build is a new document: the old pick points nowhere.
+    setSelection(null);
+  }, [page, version]);
+  useEffect(() => setOutline([]), [page]);
+
+  const onOutline = (reported: string, items: OutlineItem[]) => {
+    setOutline(items);
+    // Someone followed a link inside the page: the navigation on the left follows.
+    if (reported !== page && files.includes(reported)) setPicked(reported);
+  };
+  const clearSelection = () => {
+    setSelection(null);
+    setCleared((n) => n + 1);
+  };
 
   const switchView = (next: View) => {
     setView(next);
@@ -121,12 +145,12 @@ export function PreviewView({ project }: TabProps) {
       </header>
 
       <div className="ws-body">
-        {view === "frontend" && !playing && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} files={files} page={page} onOpen={setPicked} />}
+        {view === "frontend" && !playing && <PreviewNav collapsed={navCollapsed} onCollapse={setNavCollapsed} files={files} page={page} onOpen={setPicked} outline={outline} selectedId={selection && selection.id >= 0 ? selection.id : null} onFocus={(id) => setFocusReq((r) => ({ id, n: (r?.n ?? 0) + 1 }))} />}
 
         <main className={`ws-canvas ws-canvas--${view}`} ref={canvasRef}>
           <div className="ws-stage">
             <div className="ws-zoom" style={{ zoom: zoom / 100 }}>
-              {view === "frontend" ? <LiveCanvas status={status} state={state} page={page} playing={playing} /> : <BackendCanvas />}
+              {view === "frontend" ? <LiveCanvas status={status} state={state} page={page} playing={playing} selectMode={tool !== "use" && !playing} focus={focusReq} cleared={cleared} onOutline={onOutline} onSelect={setSelection} /> : <BackendCanvas />}
             </div>
           </div>
 
@@ -168,7 +192,7 @@ export function PreviewView({ project }: TabProps) {
           </div>
         </main>
 
-        {view === "frontend" && !playing && <LivePanel reveal={reveal} />}
+        {view === "frontend" && !playing && <LivePanel reveal={reveal} selection={selection} onClearSelection={clearSelection} />}
       </div>
       {sharing && <InviteDialog members={project.members} onClose={() => setSharing(false)} />}
     </div>

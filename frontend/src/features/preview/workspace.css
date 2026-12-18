@@ -1400,3 +1400,29 @@ button.ws-nav__page--on {
 .ws-row--end {
   margin-top: auto;
 }
+
+/* Sections of the open page in the navigation; a click scrolls to the section and picks it */
+button.ws-nav__layer--pick {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.ws-nav__layer--pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.ws-nav__layer--pick:hover {
+  background: var(--ws-chip);
+}
+
+button.ws-nav__layer--picked {
+  background: var(--ws-chip);
+  color: var(--ws-blue);
+  font-weight: 600;
+}
