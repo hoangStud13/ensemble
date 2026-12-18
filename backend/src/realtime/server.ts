@@ -1,3 +1,4 @@
+import type { Server as HttpServer } from "node:http";
 import { WebSocketServer } from "ws";
 import type { ClientMessage } from "../../../shared/protocol";
 import { config } from "../config/env";
@@ -26,13 +27,14 @@ function parse(raw: unknown): ClientMessage | null {
   return null;
 }
 
-export function startRealtimeServer(): WebSocketServer {
+/** Attaches the realtime endpoint to `server` at `/ws`. */
+export function attachRealtime(server: HttpServer): WebSocketServer {
   const rooms = new RoomRegistry(config.maxUsersPerRoom);
   const clients = new Set<Client>();
 
   // Small max payload: clients only ever send tiny cursor messages.
   // No per-message compression: it costs latency and these messages are a few bytes.
-  const wss = new WebSocketServer({ port: config.port, maxPayload: 1024, perMessageDeflate: false });
+  const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024, perMessageDeflate: false });
 
   wss.on("connection", (ws, req) => {
     const room = rooms.get(roomIdFrom(req.url));
@@ -80,9 +82,6 @@ export function startRealtimeServer(): WebSocketServer {
   }, config.heartbeatMs);
 
   wss.on("close", () => clearInterval(heartbeat));
-  wss.on("listening", () =>
-    console.log(`Realtime server on ws://localhost:${config.port} (max ${config.maxUsersPerRoom} per room)`),
-  );
 
   return wss;
 }
