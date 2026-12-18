@@ -1,7 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { PeerInfo } from "../../../../shared/protocol";
 import { inkOn } from "../../lib/color";
-import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
 import { BISTRO_PHONE, GUESTS_MAX, GUESTS_MIN, MODE_LABEL, bookingMode } from "./rule";
 
@@ -57,7 +56,10 @@ function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: R
     >
       {children}
       {lead && (
-        <span className="pick__peer">{people.length > 1 ? `${lead.name} +${people.length - 1}` : lead.name}</span>
+        <span className="pick__peer">
+          {lead.name}
+          {people.length > 1 ? ` +${people.length - 1}` : " · bearbeitet"}
+        </span>
       )}
       {comments > 0 && (
         <span className="pick__pin" title={`${comments} Kommentar${comments === 1 ? "" : "e"}`}>
@@ -65,20 +67,12 @@ function Pick({ id, h, children }: { id: ElementId; h: PickHandlers; children: R
         </span>
       )}
       {agents.length > 0 && (
-        <div className="pick__agents">
-          {agents.map((a) => (
-            <span
-              key={a.id}
-              className={`agent-tag ${a.status === "working" ? "agent-tag--working" : ""}`}
-              style={{ "--role": ROLES[a.role].color } as CSSProperties}
-              title={`${a.name}: ${a.step ?? ""}`}
-            >
-              <span className="agent-tag__dot" />
-              <b>{a.name}</b>
-              <span className="agent-tag__step">{a.step ?? (a.status === "waiting" ? "Wartet" : "Arbeitet")}</span>
-            </span>
-          ))}
-        </div>
+        <span className="ai-tag" title={agents.map((a) => `${a.name}: ${a.step ?? ""}`).join("\n")}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" />
+          </svg>
+          AI · {agents.map((a) => (a.step ? `${a.name}: ${a.step}` : a.name)).join(" · ")}
+        </span>
       )}
     </div>
   );

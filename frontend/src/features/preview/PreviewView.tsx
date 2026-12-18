@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
-import type { PeerInfo, View } from "../../../../shared/protocol";
-import { Icon } from "../../components/Icon";
+import type { View } from "../../../../shared/protocol";
 import { ROLES } from "../../lib/roles";
 import { logEntry } from "../../lib/store";
 import type { Agent, Role } from "../../lib/types";
@@ -10,7 +9,8 @@ import { usePresence } from "../presence/usePresence";
 import { BookingDemo, ELEMENT_LABEL, type ElementId, type PickHandlers } from "./BookingDemo";
 import { FLOW_NODES, ROLE_NODE, type NodeId } from "./flow";
 import { FlowDiagram } from "./FlowDiagram";
-import { Inspector, type InspectorTab, type Selection } from "./Inspector";
+import { Glyph } from "./glyphs";
+import { Inspector, type AiMessage, type InspectorTab, type Selection } from "./Inspector";
 import { ROLE_ELEMENT, clock } from "./labels";
 import { PointSpeakPopover } from "./PointSpeakPopover";
 import { PresenceMenu } from "./PresenceMenu";
@@ -19,6 +19,7 @@ import { userTicket } from "./ticket";
 import "./preview.css";
 
 const PAGE_URL = "bistro-wien.at/reservieren";
+const DEVICE_WIDTH = { desktop: 880, mobile: 390 } as const;
 
 /** Groups items by the area they are on. */
 function byArea<T>(items: T[], area: (item: T) => string | null | undefined): Record<string, T[]> {
@@ -31,9 +32,10 @@ function byArea<T>(items: T[], area: (item: T) => string | null | undefined): Re
 }
 
 /**
- * Preview tab: a Figma-like canvas for the page (frontend) and an n8n-like flow for the logic
- * (backend). Everyone in the room sees each other's cursors, what they point at and their
- * comments (F03); agents show where they work (F05); Point & Speak (F08) and Abnahme (F09).
+ * Preview tab, built after the workspace design in a light theme: a Figma-like canvas for the
+ * page (frontend) and an n8n-like flow for the logic (backend). Everyone in the room sees each
+ * other's cursors, what they point at and their comments (F03); agents show where they work
+ * (F05); Point & Speak (F08) and Abnahme (F09).
  */
 export function PreviewView({ project, update, me }: TabProps) {
   const [view, setView] = useState<View>("frontend");
@@ -42,6 +44,7 @@ export function PreviewView({ project, update, me }: TabProps) {
 
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState<InspectorTab>("auswahl");
   const [selectedEl, setSelectedEl] = useState<ElementId>("guests");
   const [selectedNode, setSelectedNode] = useState<NodeId>("rule");
@@ -49,8 +52,9 @@ export function PreviewView({ project, update, me }: TabProps) {
   const [popover, setPopover] = useState<{ id: ElementId; top: number; left: number } | null>(null);
   const [created, setCreated] = useState("");
   const [copied, setCopied] = useState(false);
-  const commentRef = useRef<HTMLTextAreaElement>(null);
-  const aiRef = useRef<HTMLTextAreaElement>(null);
+  const [aiLog, setAiLog] = useState<Record<string, AiMessage[]>>({});
+  const commentRef = useRef<HTMLInputElement>(null);
+  const aiRef = useRef<HTMLInputElement>(null);
 
   const sameView = peers.filter((p) => p.view === view);
   const peopleByArea = byArea(sameView, (p) => p.area);
@@ -66,8 +70,9 @@ export function PreviewView({ project, update, me }: TabProps) {
   const node = FLOW_NODES.find((n) => n.id === selectedNode)!;
   const selection: Selection =
     view === "frontend"
-      ? { area, label: ELEMENT_LABEL[selectedEl], sub: `Seite Reservieren · ${PAGE_URL}`, icon: "draw_abstract", details: [] }
-      : { area, label: node.label, sub: node.sub, icon: node.icon, details: node.details };
+      ? { area, label: ELEMENT_LABEL[selectedEl], sub: null, details: [] }
+      : { area, label: node.label, sub: node.sub, details: node.details };
+  const aiKey = `${view}:${area}`;
 
   const switchView = (next: View) => {
     setView(next);
@@ -82,6 +87,7 @@ export function PreviewView({ project, update, me }: TabProps) {
   };
 
   const focusInput = (ref: typeof commentRef) => {
+    setPlaying(false);
     setTab("auswahl");
     requestAnimationFrame(() => ref.current?.focus());
   };
@@ -94,20 +100,34 @@ export function PreviewView({ project, update, me }: TabProps) {
       tickets: [...p.tickets, t],
       log: [...p.log, logEntry(me, `${me} hat ${t.key} ${how} an den ${ROLES[role].label}-Agenten geschickt`, "zuweisung")],
     }));
-    return t.key;
+    return { key: t.key, agent: `${ROLES[role].label}-Agenten` };
   };
 
-  const askAi = (wish: string) =>
-    addTicket(
+  const askAi = (wish: string) => {
+    const { key, agent } = addTicket(
       `${selection.label}: ${wish.slice(0, 60)}`,
       `Aus der Vorschau (${view === "frontend" ? PAGE_URL : "Buchungs-Flow"}).\n\nElement: ${selection.label}\nWunsch: ${wish}`,
       "per AI-Assistent",
     );
+    const now = Date.now();
+    setAiLog((log) => ({
+      ...log,
+      [aiKey]: [
+        ...(log[aiKey] ?? []),
+        { id: `${now}-me`, from: "me", text: wish },
+        {
+          id: `${now}-ai`,
+          from: "ai",
+          text: `Ticket ${key} für den ${agent} liegt im Backlog.\nDie fertige Änderung gibt ein Mensch unter „Abnahme“ frei.`,
+        },
+      ],
+    }));
+  };
 
   const createFromPoint = (wish: string) => {
     if (!popover) return;
     const label = ELEMENT_LABEL[popover.id];
-    const key = addTicket(
+    const { key } = addTicket(
       `${label}: ${wish.slice(0, 60)}`,
       `Point & Speak in der Vorschau (${PAGE_URL}).\n\nElement: ${label}\nWunsch: ${wish}`,
       "per Point & Speak",
@@ -128,7 +148,7 @@ export function PreviewView({ project, update, me }: TabProps) {
 
   const h: PickHandlers = {
     pointMode,
-    selected: popover?.id ?? selectedEl,
+    selected: playing ? null : (popover?.id ?? selectedEl),
     badges: elementAgents,
     people: peopleByArea,
     commentCount,
@@ -144,105 +164,110 @@ export function PreviewView({ project, update, me }: TabProps) {
   };
 
   const feed = [...project.log].sort((a, b) => b.at - a.at).slice(0, 3);
+  const showNav = view === "frontend" && !playing;
 
   return (
-    <div className={`preview preview--${view}`}>
+    <div className={`preview ${playing ? "preview--playing" : ""}`}>
       <header className="pv-bar">
-        <div className="seg" role="tablist" aria-label="Ansicht">
-          <button className={view === "frontend" ? "seg--on" : ""} onClick={() => switchView("frontend")}>
-            <Icon name="draw_abstract" size={15} />
+        <div className="pv-bar__left">
+          <span className="pv-bar__project">{project.name}</span>
+          <span className="pv-bar__muted">· {view === "frontend" ? "Website" : "Backend-Flow"}</span>
+        </div>
+
+        <nav className="pv-switch" aria-label="Ansicht wechseln">
+          <button
+            type="button"
+            className={view === "frontend" ? "pv-switch--on" : ""}
+            aria-current={view === "frontend" ? "page" : undefined}
+            onClick={() => switchView("frontend")}
+          >
+            <Glyph.Frontend />
             Frontend
           </button>
-          <button className={view === "backend" ? "seg--on" : ""} onClick={() => switchView("backend")}>
-            <Icon name="flowchart" size={15} />
+          <button
+            type="button"
+            className={view === "backend" ? "pv-switch--on" : ""}
+            aria-current={view === "backend" ? "page" : undefined}
+            onClick={() => switchView("backend")}
+          >
+            <Glyph.Backend />
             Backend
           </button>
-        </div>
-        <span className="pv-bar__path">
-          {view === "frontend" ? (
-            <>
-              Seiten / <b>Reservieren</b>
-            </>
-          ) : (
-            <>
-              Flows / <b>Reservierung</b>
-            </>
-          )}
-        </span>
+        </nav>
 
         <div className="pv-bar__right">
-          {view === "frontend" && (
-            <div className="seg">
-              <button className={device === "desktop" ? "seg--on" : ""} onClick={() => setDevice("desktop")}>
-                Desktop
-              </button>
-              <button className={device === "mobile" ? "seg--on" : ""} onClick={() => setDevice("mobile")}>
-                Mobil
-              </button>
-            </div>
-          )}
-          <button className="btn btn--sm" onClick={share}>
-            <Icon name={copied ? "check_circle" : "join"} size={15} />
+          <PresenceMenu presence={presence} me={me} view={view} agents={project.agents} onShowView={switchView} />
+          <button
+            type="button"
+            className={`pv-play ${playing ? "pv-play--on" : ""}`}
+            aria-label={playing ? "Vorschau beenden" : "Vorschau abspielen"}
+            aria-pressed={playing}
+            title={playing ? "Vorschau beenden" : "Vorschau abspielen"}
+            onClick={() => {
+              setPlaying((v) => !v);
+              setPointMode(false);
+              setPopover(null);
+            }}
+          >
+            {playing ? <Glyph.Stop /> : <Glyph.Play />}
+          </button>
+          <button type="button" className="pv-share" onClick={share}>
             {copied ? "Link kopiert" : "Teilen"}
           </button>
-          <PresenceMenu presence={presence} me={me} view={view} agents={project.agents} onShowView={switchView} />
         </div>
       </header>
 
-      <div className={`pv-body ${view === "frontend" && !navCollapsed ? "" : "pv-body--narrow"}`}>
-        {view === "frontend" ? (
+      <div className={`pv-body ${showNav ? (navCollapsed ? "pv-body--rail" : "") : "pv-body--nonav"}`}>
+        {showNav && (
           <PreviewNav
             collapsed={navCollapsed}
             onCollapse={setNavCollapsed}
             selected={selectedEl}
             onSelect={select}
+            pagePeople={sameView}
             people={peopleByArea}
             badges={elementAgents}
             commentCount={commentCount}
           />
-        ) : (
-          <nav className="pnav pnav--rail" aria-label="Flows">
-            <span className="pnav__icon pnav__icon--on" title="Flow: Reservierung">
-              <Icon name="flowchart" size={18} />
-            </span>
-          </nav>
         )}
 
-        <div className="pv-center">
+        <main className="pv-center">
           <div className="pv-canvas" ref={canvasRef}>
             {view === "frontend" ? (
               <div className="pv-canvas__inner">
+                <div className="pv-meta" style={{ maxWidth: DEVICE_WIDTH[device] }}>
+                  <span className="pv-meta__left">
+                    <button
+                      type="button"
+                      className={device === "desktop" ? "pv-meta--on" : ""}
+                      onClick={() => setDevice("desktop")}
+                    >
+                      Desktop
+                    </button>
+                    <button
+                      type="button"
+                      className={device === "mobile" ? "pv-meta--on" : ""}
+                      onClick={() => setDevice("mobile")}
+                    >
+                      Mobil
+                    </button>
+                    <span>· Reservieren</span>
+                  </span>
+                  <span className="pv-mono">{PAGE_URL}</span>
+                </div>
+
                 {pointMode && (
                   <p className="pv-banner">
-                    <Icon name="ads_click" size={16} />
+                    <Glyph.Target />
                     Element anklicken und den Wunsch per Sprache oder Klick beschreiben.
                   </p>
                 )}
-                {created && (
-                  <p className="pv-banner pv-banner--ok">
-                    <Icon name="check_circle" size={16} />
-                    Ticket {created} im Backlog angelegt.
-                  </p>
-                )}
-                <div className={`pv-stage pv-stage--${device}`} ref={stageRef}>
-                  <div className={`browser browser--${device} ${pointMode ? "pv-point" : ""}`}>
-                    <div className="browser__bar">
-                      <span className="browser__dots">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                      <span className="browser__url">
-                        <Icon name="key_vertical" size={13} />
-                        {PAGE_URL}
-                      </span>
-                      <span className="badge badge--ok">Vorschau</span>
-                    </div>
-                    <div className="browser__page">
-                      <BookingDemo h={h} />
-                    </div>
-                  </div>
+                {created && <p className="pv-banner pv-banner--ok">Ticket {created} im Backlog angelegt.</p>}
 
+                <div className={`pv-stage pv-stage--${device}`} ref={stageRef}>
+                  <div className={`pv-frame pv-frame--${device} ${pointMode ? "pv-point" : ""}`}>
+                    <BookingDemo h={h} />
+                  </div>
                   {popover && (
                     <PointSpeakPopover
                       key={popover.id}
@@ -257,29 +282,31 @@ export function PreviewView({ project, update, me }: TabProps) {
               </div>
             ) : (
               <div className="pv-canvas__inner">
-                <FlowDiagram
-                  stageRef={stageRef}
-                  selected={selectedNode}
-                  onSelect={select}
-                  people={peopleByArea}
-                  badges={nodeAgents}
-                  commentCount={commentCount}
-                  cursors={sameView}
-                  bindCursor={bindCursor}
-                />
-                <section className="pv-strip">
-                  <span className="pv-strip__title">
-                    <Icon name="browse_activity" size={15} /> Letzte Aktivität
-                  </span>
+                <div className="pv-flow-scroll">
+                  <FlowDiagram
+                    stageRef={stageRef}
+                    selected={playing ? null : selectedNode}
+                    onSelect={select}
+                    people={peopleByArea}
+                    badges={nodeAgents}
+                    commentCount={commentCount}
+                    cursors={sameView}
+                    bindCursor={bindCursor}
+                  />
+                </div>
+                <section className="pv-activity" aria-label="Aktivität">
                   {feed.length === 0 ? (
-                    <span className="small muted">Noch keine Einträge.</span>
+                    <div className="pv-activity__card">
+                      <span className="pv-bar__muted">Noch keine Aktivität.</span>
+                    </div>
                   ) : (
                     feed.map((e) => (
-                      <span key={e.id} className="pv-strip__item">
-                        <span className={`feed__kind feed__kind--${e.kind}`} />
-                        <span className="pv-strip__text">{e.text}</span>
-                        <span className="small muted">{clock(e.at)}</span>
-                      </span>
+                      <div key={e.id} className="pv-activity__card">
+                        <b>{e.who}</b>{" "}
+                        <span className="pv-bar__muted">
+                          {e.text.startsWith(e.who) ? e.text.slice(e.who.length) : e.text} · {clock(e.at)}
+                        </span>
+                      </div>
                     ))
                   )}
                 </section>
@@ -287,60 +314,68 @@ export function PreviewView({ project, update, me }: TabProps) {
             )}
           </div>
 
-          <div className="pv-dock" role="toolbar" aria-label="Werkzeuge">
-            <button
-              className={`pv-dock__btn ${!pointMode ? "pv-dock__btn--on" : ""}`}
-              onClick={() => {
-                setPointMode(false);
-                setPopover(null);
-              }}
-              title="Auswählen"
-            >
-              <Icon name="adjust" size={18} />
-              <span>Auswählen</span>
-            </button>
-            {view === "frontend" && (
+          {!playing && (
+            <div className="pv-dock" role="toolbar" aria-label="Werkzeuge">
               <button
-                className={`pv-dock__btn ${pointMode ? "pv-dock__btn--on" : ""}`}
+                type="button"
+                className={`pv-tool ${!pointMode ? "pv-tool--on" : ""}`}
+                aria-label="Auswählen"
+                aria-pressed={!pointMode}
+                title="Auswählen"
                 onClick={() => {
-                  setPointMode((v) => !v);
+                  setPointMode(false);
                   setPopover(null);
                 }}
-                title="Point & Speak"
               >
-                <Icon name="ads_click" size={18} />
-                <span>Point &amp; Speak</span>
+                <Glyph.Pointer />
               </button>
-            )}
-            <span className="pv-dock__sep" />
-            <button className="pv-dock__btn" onClick={() => focusInput(commentRef)} title="Kommentar">
-              <Icon name="comment_bank" size={18} />
-              <span>Kommentar</span>
-            </button>
-            <button className="pv-dock__btn pv-dock__btn--ai" onClick={() => focusInput(aiRef)} title="AI fragen">
-              <Icon name="auto_awesome_motion" size={18} />
-              <span>AI fragen</span>
-            </button>
-          </div>
-        </div>
+              {view === "frontend" && (
+                <button
+                  type="button"
+                  className={`pv-tool ${pointMode ? "pv-tool--on" : ""}`}
+                  aria-label="Point & Speak"
+                  aria-pressed={pointMode}
+                  title="Point & Speak"
+                  onClick={() => {
+                    setPointMode((v) => !v);
+                    setPopover(null);
+                  }}
+                >
+                  <Glyph.Target />
+                </button>
+              )}
+              <button type="button" className="pv-tool" aria-label="Kommentar" title="Kommentar" onClick={() => focusInput(commentRef)}>
+                <Glyph.Comment />
+              </button>
+              <span className="pv-dock__sep" />
+              <button type="button" className="pv-ai-btn" onClick={() => focusInput(aiRef)}>
+                <Glyph.Sparkle />
+                {view === "frontend" ? "AI fragen" : "Flow mit AI ändern"}
+              </button>
+            </div>
+          )}
+        </main>
 
-        <Inspector
-          project={project}
-          update={update}
-          me={me}
-          view={view}
-          tab={tab}
-          onTab={setTab}
-          selection={selection}
-          here={(peopleByArea[area] ?? []) as PeerInfo[]}
-          agents={(view === "frontend" ? elementAgents : nodeAgents)[area] ?? []}
-          comments={commentsByArea[area] ?? []}
-          online={status === "online"}
-          onComment={(text) => sendComment(area, text)}
-          onAsk={askAi}
-          commentRef={commentRef}
-          aiRef={aiRef}
-        />
+        {!playing && (
+          <Inspector
+            project={project}
+            update={update}
+            me={me}
+            view={view}
+            tab={tab}
+            onTab={setTab}
+            selection={selection}
+            here={peopleByArea[area] ?? []}
+            agents={(view === "frontend" ? elementAgents : nodeAgents)[area] ?? []}
+            comments={commentsByArea[area] ?? []}
+            online={status === "online"}
+            onComment={(text) => sendComment(area, text)}
+            aiMessages={aiLog[aiKey] ?? []}
+            onAsk={askAi}
+            commentRef={commentRef}
+            aiRef={aiRef}
+          />
+        )}
       </div>
     </div>
   );

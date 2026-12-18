@@ -2,10 +2,10 @@ import type { CSSProperties, Ref } from "react";
 import type { PeerInfo } from "../../../../shared/protocol";
 import { Icon } from "../../components/Icon";
 import { inkOn } from "../../lib/color";
-import { ROLES } from "../../lib/roles";
 import type { Agent } from "../../lib/types";
 import { CursorLayer } from "../cursors/CursorLayer";
 import { FLOW_EDGES, FLOW_H, FLOW_NODES, FLOW_W, NODE_H, NODE_W, type NodeId } from "./flow";
+import { Glyph } from "./glyphs";
 
 interface Props {
   stageRef: Ref<HTMLDivElement>;
@@ -22,14 +22,24 @@ interface Props {
 export function FlowDiagram({ stageRef, selected, onSelect, people, badges, commentCount, cursors, bindCursor }: Props) {
   return (
     <div className="flow" ref={stageRef} style={{ width: FLOW_W, height: FLOW_H }}>
+      <div className="flow__title">Buchungs-Flow</div>
+      <div className="flow__subtitle">Wie eine Reservierung durch die Buchungsregel läuft</div>
+
       <svg className="flow__edges" width={FLOW_W} height={FLOW_H} aria-hidden="true">
         <defs>
-          <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-            <path d="M0 0 10 5 0 10z" fill="currentColor" />
+          <marker id="flow-arrow" orient="auto" markerWidth="5" markerHeight="5" refX="2" refY="2" overflow="visible">
+            <path d="M0 0 L4 2 L0 4 Z" fill="#8b8b94" />
           </marker>
         </defs>
         {FLOW_EDGES.map((e, i) => (
-          <line key={i} x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} markerEnd={e.head ? "url(#flow-arrow)" : undefined} />
+          <line
+            key={i}
+            x1={e.x1}
+            y1={e.y1}
+            x2={e.head ? e.x2 - 6 : e.x2}
+            y2={e.y2}
+            markerEnd={e.head ? "url(#flow-arrow)" : undefined}
+          />
         ))}
       </svg>
 
@@ -42,7 +52,9 @@ export function FlowDiagram({ stageRef, selected, onSelect, people, badges, comm
           <div
             key={n.id}
             data-area={n.id}
-            className={`flow-node ${selected === n.id ? "flow-node--selected" : ""} ${lead ? "flow-node--peer" : ""}`}
+            className={`flow-node flow-node--${n.id} ${selected === n.id ? "flow-node--selected" : ""} ${
+              lead ? "flow-node--peer" : ""
+            }`}
             style={
               {
                 left: n.left,
@@ -66,22 +78,18 @@ export function FlowDiagram({ stageRef, selected, onSelect, people, badges, comm
               <b>{n.label}</b>
               <span>{n.sub}</span>
             </span>
-            {lead && <span className="pick__peer">{here.length > 1 ? `${lead.name} +${here.length - 1}` : lead.name}</span>}
+            {lead && (
+              <span className="pick__peer">
+                {lead.name}
+                {here.length > 1 ? ` +${here.length - 1}` : " · bearbeitet"}
+              </span>
+            )}
             {comments > 0 && <span className="pick__pin">{comments}</span>}
             {agents.length > 0 && (
-              <div className="pick__agents">
-                {agents.map((a) => (
-                  <span
-                    key={a.id}
-                    className={`agent-tag ${a.status === "working" ? "agent-tag--working" : ""}`}
-                    style={{ "--role": ROLES[a.role].color } as CSSProperties}
-                    title={`${a.name}: ${a.step ?? ""}`}
-                  >
-                    <span className="agent-tag__dot" />
-                    <b>{a.name}</b>
-                  </span>
-                ))}
-              </div>
+              <span className="ai-tag" title={agents.map((a) => `${a.name}: ${a.step ?? ""}`).join("\n")}>
+                <Glyph.Sparkle size={12} />
+                AI · {agents.map((a) => a.name).join(", ")}
+              </span>
             )}
           </div>
         );
