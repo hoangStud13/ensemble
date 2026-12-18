@@ -14,6 +14,9 @@ export const config = {
   heartbeatMs: intFromEnv("HEARTBEAT_MS", 15_000),
   /** Minimum gap between two accepted cursor updates from one client (~60 Hz cap). */
   minCursorIntervalMs: 15,
+  /** Minimum gap between two comments from one client, against accidental double sends. */
+  minCommentIntervalMs: 300,
+  maxCommentLength: 500,
   /** Cursor updates are lossy: skip them for a client whose socket buffer is backed up. */
   maxBufferedBytes: 64 * 1024,
 } as const;
