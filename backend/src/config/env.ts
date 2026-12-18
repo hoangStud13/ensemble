@@ -9,6 +9,8 @@ export const config = {
   port: intFromEnv("PORT", 8787),
   /** Built frontend to serve. The deploy bundle puts it in ./public next to server.js. */
   staticDir: process.env.STATIC_DIR ?? "public",
+  /** Project data (state, uploads, knowledge base, built sites), one folder per project. */
+  dataDir: process.env.DATA_DIR ?? "data",
   maxUsersPerRoom: intFromEnv("MAX_USERS_PER_ROOM", 5),
   /** Pings every client at this interval and drops any that did not answer the previous ping. */
   heartbeatMs: intFromEnv("HEARTBEAT_MS", 15_000),

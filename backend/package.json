@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "ensemble": "file:..",
     "ws": "^8.23.3"
   },

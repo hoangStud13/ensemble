@@ -4,4 +4,4 @@ dist/
 .env.local
 *.log
 .elasticbeanstalk/
-.claude
+.claudebackend/data/
