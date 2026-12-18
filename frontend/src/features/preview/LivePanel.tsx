@@ -5,6 +5,7 @@ import { Avatar, faceOf } from "./PresenceMenu";
 import { SideSection, type Reveal } from "./SidePanel";
 
 const PHASE_TITLE = {
+  planning: "Der PM plant die Tickets",
   setup: "Noch nicht gestartet",
   building: "Das Team baut",
   review: "Bereit zur Prüfung",
@@ -22,10 +23,10 @@ function onEnter(send: () => void) {
 /**
  * Right column of the frontend view, fed by the server: status, notes on the current version,
  * the confirmation of everyone present and questions to the team. Notes and questions open
- * only when the team has finished its run.
+ * only when the team has finished its run. Every member has to confirm.
  */
 export function LivePanel({ reveal }: { reveal: Reveal | null }) {
-  const { state, me, busy, actionError, sendFeedback, ask, confirm } = useBuild();
+  const { state, me, meId, busy, actionError, sendFeedback, ask, confirm } = useBuild();
   const [collapsed, setCollapsed] = useState(false);
   const [notesOpen, setNotesOpen] = useState(true);
   const [aiOpen, setAiOpen] = useState(true);
@@ -56,26 +57,28 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
 
   const phase = state?.phase ?? "setup";
   const review = phase === "review";
+  // Notes and questions are open once a version is built; a note after the release reopens the review.
   const open = review || phase === "approved";
   const notes = state ? state.feedback.filter((f) => f.iteration === state.iteration) : [];
-  const present = state?.present.length ? state.present : [me];
+  // Every member has to confirm, connected or not; confirmed and present hold user ids.
+  const members = state?.members ?? [];
   const confirmed = state?.confirmed ?? [];
-  const mine = confirmed.includes(me);
-  const waiting = present.filter((n) => !confirmed.includes(n));
+  const present = state?.present ?? [];
+  const mine = confirmed.includes(meId);
+  const waiting = members.filter((m) => !confirmed.includes(m.id)).map((m) => m.name);
   const locked = phase === "building" ? "Gesperrt, bis das Team fertig ist." : "Erst möglich, wenn das Team eine Version gebaut hat.";
 
-  const sendNote = () => {
+  // The text stays in the field until the server took it, so nothing typed is lost on an error.
+  const sendNote = async () => {
     const text = note.trim();
-    if (!text || !review) return;
-    setNote("");
-    void sendFeedback(text);
+    if (!text || !open) return;
+    if (await sendFeedback(text)) setNote((n) => (n.trim() === text ? "" : n));
   };
 
-  const sendQuestion = () => {
+  const sendQuestion = async () => {
     const text = question.trim();
     if (!text || !open) return;
-    setQuestion("");
-    void ask(text);
+    if (await ask(text)) setQuestion((q) => (q.trim() === text ? "" : q));
   };
 
   return (
@@ -92,13 +95,13 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
           {PHASE_TITLE[phase]}
           {state && state.iteration > 0 ? ` · Version ${state.iteration}` : ""}
         </p>
-        {state && state.iteration > 0 && (
+        {state && (state.iteration > 0 || phase === "planning") && (
           <div className="ws-team">
             {state.team.map((a) => (
               <div key={a.id} className="ws-team__row">
                 <span className={`ws-state ws-state--${a.status}`} />
                 <span className="ws-team__name">{a.name}</span>
-                <span className="ws-muted ws-team__step">{a.status === "working" ? (a.step ?? "arbeitet") : a.status === "done" ? "fertig" : "wartet"}</span>
+                <span className="ws-muted ws-team__step">{a.status === "working" ? (a.step ?? "arbeitet") : a.status === "done" ? "fertig" : a.status === "waiting" ? "wartet auf Antwort" : "bereit"}</span>
               </div>
             ))}
           </div>
@@ -116,7 +119,11 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
           </>
         }
       >
-        {notes.length === 0 && <p className="ws-hint">{review ? "Noch keine Anmerkung zu dieser Version." : phase === "approved" ? "Diese Version ist freigegeben." : locked}</p>}
+        {notes.length === 0 && (
+          <p className="ws-hint">
+            {review ? "Noch keine Anmerkung zu dieser Version." : phase === "approved" ? "Diese Version ist freigegeben. Eine neue Anmerkung öffnet die Durchsicht wieder." : locked}
+          </p>
+        )}
         {notes.map((f) => (
           <div key={f.id} className="ws-comment">
             <Avatar p={faceOf(f.by)} size={26} />
@@ -134,13 +141,13 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
             id="ws-comment-input"
             ref={noteRef}
             className="ws-input"
-            placeholder={review ? "Was soll das Team verbessern?" : "Gesperrt"}
+            placeholder={review ? "Was soll das Team verbessern?" : phase === "approved" ? "Anmerkung öffnet die Durchsicht wieder" : "Gesperrt"}
             value={note}
-            disabled={!review}
+            disabled={!open}
             onChange={(e) => setNote(e.target.value)}
-            onKeyDown={onEnter(sendNote)}
+            onKeyDown={onEnter(() => void sendNote())}
           />
-          <button type="button" className="ws-send" disabled={!review || busy} onClick={sendNote}>
+          <button type="button" className="ws-send" disabled={!open || busy} onClick={() => void sendNote()}>
             Senden
           </button>
         </div>
@@ -151,17 +158,20 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
           <>
             Bestätigen{" "}
             <span className="ws-side__muted">
-              · {confirmed.filter((n) => present.includes(n)).length}/{present.length}
+              · {members.filter((m) => confirmed.includes(m.id)).length}/{members.length}
             </span>
           </>
         }
       >
         <div className="ws-team">
-          {present.map((name) => (
-            <div key={name} className="ws-team__row">
-              <Avatar p={faceOf(name)} size={24} />
-              <span className="ws-team__name">{name === me ? `${name} (du)` : name}</span>
-              <span className={confirmed.includes(name) ? "ws-ok" : "ws-muted"}>{confirmed.includes(name) ? "bestätigt" : "offen"}</span>
+          {members.map((m) => (
+            <div key={m.id} className="ws-team__row">
+              <Avatar p={faceOf(m.name)} size={24} />
+              <span className="ws-team__name">
+                {m.id === meId ? `${m.name} (du)` : m.name}
+                <span className="ws-muted">{present.includes(m.id) ? " · online" : " · offline"}</span>
+              </span>
+              <span className={confirmed.includes(m.id) ? "ws-ok" : "ws-muted"}>{confirmed.includes(m.id) ? "bestätigt" : "offen"}</span>
             </div>
           ))}
         </div>
@@ -176,8 +186,8 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
             : mine && waiting.length > 0
               ? `Warten auf ${waiting.join(", ")}.`
               : notes.length > 0
-                ? "Wenn alle bestätigt haben, baut das Team die nächste Version mit euren Anmerkungen. Eine neue Anmerkung setzt die Bestätigungen zurück."
-                : "Ohne Anmerkungen gilt die Version als freigegeben, sobald alle bestätigt haben."}
+                ? "Wenn alle Mitglieder bestätigt haben, baut das Team die nächste Version mit euren Anmerkungen. Eine neue Anmerkung setzt die Bestätigungen zurück."
+                : "Alle Mitglieder müssen bestätigen, auch wer gerade offline ist. Ohne Anmerkungen ist die Version dann freigegeben."}
         </p>
       </SideSection>
 
@@ -216,9 +226,9 @@ export function LivePanel({ reveal }: { reveal: Reveal | null }) {
             value={question}
             disabled={!open}
             onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={onEnter(sendQuestion)}
+            onKeyDown={onEnter(() => void sendQuestion())}
           />
-          <button type="button" className="ws-ask" disabled={!open || busy} onClick={sendQuestion}>
+          <button type="button" className="ws-ask" disabled={!open || busy} onClick={() => void sendQuestion()}>
             An AI senden
           </button>
         </div>

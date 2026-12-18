@@ -16,9 +16,12 @@ interface Props {
   name?: string;
   onSave: (seed: number, name?: string) => void;
   onClose: () => void;
+  /** shown above the buttons, e.g. when saving the profile failed */
+  error?: string | null;
+  busy?: boolean;
 }
 
-export function AvatarDialog({ title, role, seed, name, onSave, onClose }: Props) {
+export function AvatarDialog({ title, role, seed, name, onSave, onClose, error, busy }: Props) {
   const [picked, setPicked] = useState(seed);
   const [value, setValue] = useState(name ?? "");
   // keep the current look selectable even if it is not in the catalog
@@ -63,13 +66,14 @@ export function AvatarDialog({ title, role, seed, name, onSave, onClose }: Props
               </button>
             ))}
           </div>
+          {error && <p className="form-error">{error}</p>}
           <div className="row ad__actions">
             <button className="btn btn--ghost" onClick={onClose}>
               Abbrechen
             </button>
             <button
               className="btn btn--primary"
-              disabled={name !== undefined && !value.trim()}
+              disabled={busy || (name !== undefined && !value.trim())}
               onClick={() => onSave(picked, name !== undefined ? value.trim() : undefined)}
             >
               Übernehmen

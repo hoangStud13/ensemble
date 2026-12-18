@@ -99,6 +99,7 @@ function CustomerPage({project, update, me}: TabProps) {
 
   return (
     <div className="customer">
+      <p className="localnote">Kundennachrichten und Antwortentwürfe liegen vorerst nur auf diesem Gerät. Geprüfte Entwürfe stehen für alle im Protokoll.</p>
       <div className="split">
         <CustomerProfile project={project} update={update} />
         <div className="customer-panels" ref={panel} tabIndex={-1}>

@@ -1,14 +1,14 @@
-// Office view of the orchestrator: a top-down 2D pixel office where the agents work at their desks,
-// carry tickets to each other and hang out in the coffee corner when idle. Desks and people are drop
-// targets for tickets from the task pool.
+// Office view of the orchestrator: a top-down 2D pixel office where the agents sit at their desks and show
+// what the server says they do (step, ticket, waiting for an answer) and carry tickets to each other when
+// they exchange a message. Desks and people are drop targets for tickets from the task pool.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { usePersonSeed } from "../../components/AgentAvatar";
 import { CHAR_H, CHAR_W, Character, seedOf } from "../../components/sprites/Character";
-import { AGENT_STATUS, COLUMNS, ROLES } from "../../lib/roles";
-import type { Agent, Project, Role } from "../../lib/types";
-import type { TabProps } from "../../pages/WorkspacePage";
+import { useBuild } from "../../lib/build";
+import { COLUMNS, ROLES } from "../../lib/roles";
+import type { BuildAgent, BuildRole as Role } from "../../../../shared/build";
 import { useDrop } from "../board/dnd";
-import { assignTicket } from "../board/logic";
+import { AGENT_STATE_LABEL, openDecisionOf, useLive, type Live } from "../board/live";
 import { FURNITURE_SIZE, Furniture, TILE, floorStyle, wallStyle } from "./furniture";
 import { HUMAN, officeLayout, type Piece } from "./layout";
 import { useOfficeActors, type ActorView, type Bubble } from "./useOfficeActors";
@@ -30,7 +30,9 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-export function Office({ project, update, me }: TabProps) {
+export function Office({ me }: { me: string }) {
+  const live = useLive();
+  const { updateTicket } = useBuild();
   const box = useRef<HTMLDivElement>(null);
   const [containerW, setContainerW] = useState(900);
   const [selected, setSelected] = useState<string | null>(null);
@@ -46,19 +48,21 @@ export function Office({ project, update, me }: TabProps) {
   }, []);
 
   // The plan only depends on who is in the team, not on what they do.
-  const teamKey = project.agents.map((a) => `${a.id}:${a.role}`).join();
+  const teamKey = live.team.map((a) => `${a.id}:${a.role}`).join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const layout = useMemo(() => officeLayout(project.agents, ROLE_COLOR), [teamKey]);
-  const actors = useOfficeActors(project, layout, reduced);
+  const layout = useMemo(() => officeLayout(live.team, ROLE_COLOR), [teamKey]);
+  const actors = useOfficeActors(live, layout, reduced);
 
   const roomW = layout.w * T;
   const roomH = layout.h * T;
   const fit = Math.min(1, (containerW - 32) / roomW);
 
-  const assign = (ticketId: string, to: string) =>
-    update((p) => assignTicket(p, ticketId, to === HUMAN ? { kind: "human", id: me } : { kind: "agent", id: to }, me));
+  // Tickets can only be handed to agents, and not while the team plans or builds.
+  const assign = (ticketId: string, to: string) => {
+    if (to !== HUMAN) void updateTicket(ticketId, { agentId: to });
+  };
 
-  const agentOf = (id: string) => project.agents.find((a) => a.id === id);
+  const agentOf = (id: string) => live.team.find((a) => a.id === id);
   const card = selected ?? hovered;
 
   return (
@@ -85,11 +89,11 @@ export function Office({ project, update, me }: TabProps) {
               key={piece.key}
               piece={piece}
               agent={piece.owner ? agentOf(piece.owner) : undefined}
-              onDrop={piece.owner ? (id) => assign(id, piece.owner!) : undefined}
+              onDrop={piece.owner && !live.locked ? (id) => assign(id, piece.owner!) : undefined}
             />
           ))}
 
-          <Whiteboard project={project} piece={layout.whiteboard} />
+          <Whiteboard live={live} piece={layout.whiteboard} />
 
           {[...actors].map(([id, v]) => (
             <Person
@@ -103,16 +107,17 @@ export function Office({ project, update, me }: TabProps) {
               onHover={(on) => setHovered(on ? id : (h) => (h === id ? null : h))}
               onSelect={() => setSelected((s) => (s === id ? null : id))}
               onDrop={(t) => assign(t, id)}
+              droppable={!live.locked}
             />
           ))}
 
-          {card && actors.get(card) && <PersonCard id={card} view={actors.get(card)!} project={project} me={me} />}
+          {card && actors.get(card) && <PersonCard id={card} view={actors.get(card)!} live={live} me={me} />}
         </div>
       </div>
 
       <div className="office__hint">
         <span>
-          <i className="office__key office__key--work" /> arbeitet am Schreibtisch
+          <i className="office__key office__key--work" /> arbeitet (Schritt in der Sprechblase)
         </span>
         <span>
           <i className="office__key office__key--ask">?</i> wartet auf Antwort
@@ -120,8 +125,8 @@ export function Office({ project, update, me }: TabProps) {
         <span>
           <i className="office__key office__key--paper" /> bringt ein Ticket vorbei
         </span>
-        <span>☕ frei</span>
-        <span className="office__hint-tip">Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen · Person anklicken für Details</span>
+        <span>sitzt am Platz: bereit</span>
+        <span className="office__hint-tip">{live.locked ? "Das Team arbeitet gerade, Tickets sind gesperrt · " : "Ticket aus dem Pool auf einen Schreibtisch ziehen, um zuzuweisen · "}Person anklicken für Details</span>
       </div>
     </div>
   );
@@ -129,7 +134,7 @@ export function Office({ project, update, me }: TabProps) {
 
 // ---------- Furniture ----------
 
-function PieceView({ piece, agent, onDrop }: { piece: Piece; agent?: Agent; onDrop?: (ticketId: string) => void }) {
+function PieceView({ piece, agent, onDrop }: { piece: Piece; agent?: BuildAgent; onDrop?: (ticketId: string) => void }) {
   const drop = useDrop(onDrop ?? (() => {}));
   const [w, h] = FURNITURE_SIZE[piece.kind];
   // chairs stay behind whoever sits on them; everything else sorts by its bottom edge
@@ -156,7 +161,7 @@ const SHORT: Record<string, string> = { backlog: "Backlog", doing: "In Arbeit", 
 /** Wall kanban board, wider than the pixel whiteboard so numbers and labels stay readable. */
 const BOARD_TILES = 5;
 
-function Whiteboard({ project, piece }: { project: Project; piece: Piece }) {
+function Whiteboard({ live, piece }: { live: Live; piece: Piece }) {
   return (
     <div
       className="office__board"
@@ -165,7 +170,7 @@ function Whiteboard({ project, piece }: { project: Project; piece: Piece }) {
     >
       <div className="office__board-surface">
         {COLUMNS.map((c) => {
-          const n = project.tickets.filter((t) => t.status === c.id).length;
+          const n = live.tasks.filter((t) => t.status === c.id).length;
           return (
             <div key={c.id} className={`office__board-col office__board-col--${c.id}`}>
               <span className="office__board-label">{SHORT[c.id]}</span>
@@ -189,8 +194,9 @@ function Whiteboard({ project, piece }: { project: Project; piece: Piece }) {
 function Person(props: {
   id: string;
   view: ActorView;
-  agent?: Agent;
+  agent?: BuildAgent;
   me: string;
+  droppable: boolean;
   reduced: boolean;
   active: boolean;
   onHover: (on: boolean) => void;
@@ -198,7 +204,7 @@ function Person(props: {
   onDrop: (ticketId: string) => void;
 }) {
   const { id, view, agent, me } = props;
-  const drop = useDrop(props.onDrop);
+  const drop = useDrop(props.onDrop, props.droppable);
   const name = agent?.name ?? me;
   const mySeed = usePersonSeed(me);
   const seed = agent ? agent.avatar ?? seedOf(agent.id) : mySeed;
@@ -247,15 +253,15 @@ function SpeechBubble({ bubble }: { bubble: Bubble }) {
   );
 }
 
-function PersonCard({ id, view, project, me }: { id: string; view: ActorView; project: Project; me: string }) {
-  const agent = project.agents.find((a) => a.id === id);
-  const ticket = agent ? project.tickets.find((t) => t.id === agent.ticketId) : undefined;
+function PersonCard({ id, view, live, me }: { id: string; view: ActorView; live: Live; me: string }) {
+  const agent = live.team.find((a) => a.id === id);
+  const ticket = agent ? live.tasks.find((t) => t.id === agent.ticketId) : undefined;
   const left = view.x * T;
   const below = view.y < 5;
   const style: CSSProperties = below ? { left, top: view.y * T + 30 } : { left, top: view.y * T - CHAR_H * S - 34, transform: "translate(-50%, -100%)" };
   if (!agent) {
-    const reviews = project.tickets.filter((t) => t.status === "review").length;
-    const open = project.questions.filter((q) => !q.answer).length;
+    const reviews = live.tasks.filter((t) => t.status === "review").length;
+    const open = live.decisions.filter((d) => !d.answer).length;
     return (
       <div className="office__card" style={style} onClick={(e) => e.stopPropagation()}>
         <div className="office__card-body">
@@ -266,7 +272,7 @@ function PersonCard({ id, view, project, me }: { id: string; view: ActorView; pr
       </div>
     );
   }
-  const asking = project.questions.find((q) => q.agentId === agent.id && !q.answer);
+  const asking = openDecisionOf(agent.id, live.decisions);
   return (
     <div className="office__card" style={style} onClick={(e) => e.stopPropagation()}>
         <div className="office__card-body">
@@ -274,13 +280,13 @@ function PersonCard({ id, view, project, me }: { id: string; view: ActorView; pr
       <span className="office__card-role" style={{ color: ROLES[agent.role].color }}>
         {ROLES[agent.role].label}-Agent
       </span>
-      <span className={`office__card-status office__card-status--${agent.status}`}>{AGENT_STATUS[agent.status]}</span>
+      <span className={`office__card-status office__card-status--${agent.status}`}>{AGENT_STATE_LABEL[agent.status]}</span>
       {ticket ? (
         <span className="small">
           <span className="ticket__key">{ticket.key}</span> {ticket.title}
         </span>
       ) : (
-        <span className="small muted">Keine Aufgabe · Ticket hierher ziehen</span>
+        <span className="small muted">Keine Aufgabe</span>
       )}
       {agent.step && <span className="small muted">Schritt: {agent.step}</span>}
       {asking && <span className="small office__card-ask">Rückfrage: {asking.text}</span>}

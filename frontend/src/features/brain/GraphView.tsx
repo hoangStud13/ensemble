@@ -1,7 +1,7 @@
 import { Graph, layout, type GraphLabel, type NodeLabel, type EdgeLabel } from "@dagrejs/dagre";
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { Icon } from "../../components/Icon";
-import { PageIcon, SourceMark } from "./PageIcon";
+import { PageIcon } from "./PageIcon";
 import { NOTE_TYPES, type NoteType, type ParsedDoc } from "./ontology";
 import { objectGraph, type ObjectNode } from "./objects";
 import "./graph.css";
@@ -55,8 +55,7 @@ export default function GraphView({ docs, selectedId, onOpen, onCreate }: Props)
   const width = Math.max(720, diagram.width);
   const height = Math.max(440, diagram.height);
   const viewport = [(diagram.width - width) / 2, (diagram.height - height) / 2, width, height].join(" ");
-  const sources = new Map(docs.flatMap(d => d.source ? [[d.source.id, d.source] as const] : []));
-  const types = [...new Set(docs.filter(d => !d.source || mentions).map(d => d.type))];
+  const types = [...new Set(docs.map(d => d.type))];
   const related = new Set([hover]);
   for (const e of diagram.edges) {
     if (hover === e.source || hover === e.target) {
@@ -150,7 +149,6 @@ export default function GraphView({ docs, selectedId, onOpen, onCreate }: Props)
             </g>
           ))}
           {diagram.nodes.map(n => {
-            const source = sources.get(n.page?.doc.sourceId ?? "");
             return (
               <foreignObject key={n.id} x={n.x! - n.width / 2} y={n.y! - n.height / 2} width={n.width} height={n.height}
                 opacity={!hover || related.has(n.id) ? 1 : 0.4}>
@@ -162,7 +160,7 @@ export default function GraphView({ docs, selectedId, onOpen, onCreate }: Props)
                   {n.kind === "page" && n.page && <PageIcon page={n.page} size={22} />}
                   <span>
                     <strong>{n.title}</strong>
-                    {n.kind !== "value" && <small>{source && <SourceMark source={source} size={13} />}{n.detail}</small>}
+                    {n.kind !== "value" && <small>{n.detail}</small>}
                   </span>
                 </button>
               </foreignObject>

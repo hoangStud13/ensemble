@@ -396,3 +396,28 @@
   padding-top: 12px;
   clear: both;
 }
+
+/* Phase and live status line above the diagram */
+.orch__status {
+  position: sticky;
+  top: 0;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px 8px 190px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.orch__status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orch__empty {
+  margin: 12px 0 0;
+  text-align: center;
+}

@@ -54,7 +54,7 @@ export function Avatar({ p, size, ring }: { p: Pick<Face, "initials" | "color" |
 }
 
 /** Top-right button: who is in the project right now and where they stand in the review. */
-export function PresenceMenu({ state, me }: { state: BuildState | null; me: string }) {
+export function PresenceMenu({ state, me, meId }: { state: BuildState | null; me: string; meId: string }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -74,11 +74,16 @@ export function PresenceMenu({ state, me }: { state: BuildState | null; me: stri
     };
   }, [open]);
 
-  const people = state?.present.length ? state.present : [me];
-  const doing = (name: string): string => {
+  // present and confirmed hold user ids; names come from the member list.
+  const connected = state ? state.members.filter((m) => state.present.includes(m.id)) : [];
+  const people = connected.length ? connected : [{ id: meId, name: me }];
+  // Members that are not connected right now, shown as such so nobody wonders where they are.
+  const offline = state ? state.members.filter((m) => !people.some((p) => p.id === m.id)) : [];
+  const doing = (id: string): string => {
     if (!state) return "nicht verbunden";
+    if (state.phase === "planning") return "wartet auf den Plan des PM";
     if (state.phase === "building") return "schaut dem Team zu";
-    if (state.phase === "review") return state.confirmed.includes(name) ? "hat bestätigt" : `prüft Version ${state.iteration}`;
+    if (state.phase === "review") return state.confirmed.includes(id) ? "hat bestätigt" : `prüft Version ${state.iteration}`;
     if (state.phase === "approved") return "hat freigegeben";
     return "bereitet vor";
   };
@@ -93,8 +98,8 @@ export function PresenceMenu({ state, me }: { state: BuildState | null; me: stri
         aria-label={`Wer ist dabei, ${people.length} online`}
       >
         <span className="ws-pmenu__avs">
-          {people.slice(0, 5).map((name) => (
-            <Avatar key={name} p={faceOf(name)} size={28} ring="var(--ws-chip)" />
+          {people.slice(0, 5).map((p) => (
+            <Avatar key={p.id} p={faceOf(p.name)} size={28} ring="var(--ws-chip)" />
           ))}
         </span>
         <span className="ws-pmenu__live">
@@ -109,12 +114,21 @@ export function PresenceMenu({ state, me }: { state: BuildState | null; me: stri
       {open && (
         <div className="ws-pmenu__pop" role="region" aria-label="Wer ist dabei">
           <p className="ws-label">Wer ist dabei</p>
-          {people.map((name) => (
-            <div key={name} className="ws-pmenu__row">
-              <Avatar p={faceOf(name)} size={28} />
+          {people.map((p) => (
+            <div key={p.id} className="ws-pmenu__row">
+              <Avatar p={faceOf(p.name)} size={28} />
               <span className="ws-pmenu__text">
-                <b>{name === me ? `${name} (du)` : name}</b>
-                <span>{doing(name)}</span>
+                <b>{p.id === meId ? `${p.name} (du)` : p.name}</b>
+                <span>{doing(p.id)}</span>
+              </span>
+            </div>
+          ))}
+          {offline.map((m) => (
+            <div key={m.id} className="ws-pmenu__row ws-pmenu__row--off" style={{ opacity: 0.55 }}>
+              <Avatar p={faceOf(m.name)} size={28} />
+              <span className="ws-pmenu__text">
+                <b>{m.name}</b>
+                <span>{state?.phase === "review" ? (state.confirmed.includes(m.id) ? "offline · hat bestätigt" : "offline · Bestätigung offen") : "offline"}</span>
               </span>
             </div>
           ))}

@@ -884,24 +884,14 @@
   font-size: 12px;
 }
 
-.ws-activity {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.ws-flow-note {
   width: 1056px;
   margin: 12px auto 48px;
-}
-
-.ws-activity__card {
-  flex: 1 1 240px;
   padding: 12px 14px;
-  border: 1px solid var(--ws-line);
+  border: 1px dashed var(--ws-line);
   border-radius: 10px;
-  background: var(--ws-panel);
-}
-
-.ws-activity__card b {
-  font-weight: 600;
+  color: var(--ws-muted, #71717a);
+  font-size: 13px;
 }
 
 /* ---------- Right column ---------- */

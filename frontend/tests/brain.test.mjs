@@ -1,98 +1,75 @@
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
-import { createServer } from "vite";
+import { test } from "node:test";
+import { brainFiles, buildState, load } from "./_loader.mjs";
 
-const server = await createServer({
-  configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false, watch: null },
-  esbuild: { jsx: "automatic" },
-});
-after(() => server.close());
-const load = name => server.ssrLoadModule("/src/" + name);
-const { demoProject, upgradeDemo } = await load("demo/seed.ts");
-const { mockConnector } = await load("demo/mockConnector.ts");
-const { compileWiki, buildGraph, agentContext, wikiFilename, backlinks } = await load("features/brain/ontology.ts");
+const { toProject } = await load("lib/build.tsx");
+const { demoProjectInput } = await load("demo/seed.ts");
+const { compileWiki, buildGraph, wikiFilename, backlinks } = await load("features/brain/ontology.ts");
 const { wikiFiles } = await load("features/brain/wiki.ts");
 const { objectGraph } = await load("features/brain/objects.ts");
-const { answerQuestion, simulateTick } = await load("features/board/logic.ts");
 
 const options = { tags: false, missing: false, mentions: false, hidden: new Set() };
+const project = () => {
+  const s = buildState();
+  return toProject(s, brainFiles(s), { customer: [] });
+};
 
-test("Object map shows typed business relationships once and links confirmed answers", () => {
-  const project = demoProject();
-  const q = project.questions[0];
-  const docs = compileWiki(answerQuestion(project, q.id, q.options[1], "Anna"));
-  const { nodes, edges } = objectGraph(docs, options);
-  const title = id => nodes.find(n => n.id === id).title;
-  const facts = edges.map(e => [title(e.source), e.rel, title(e.target)].join(" "));
-  assert.ok(facts.includes("Bistro Wien beauftragt Online-Reservierung"));
-  assert.ok(facts.includes("Reservierungs-Widget wendet an Buchungsregel"));
-  assert.equal(facts.filter(f => f === "Online-Reservierung umgesetzt durch Reservierungs-Widget").length, 1);
-  assert.ok(facts.includes(q.options[1] + " erwähnt Buchungsregel"));
-  assert.ok(!nodes.some(n => n.page?.source));
-  assert.ok(objectGraph(docs, { ...options, mentions: true }).nodes.some(n => n.page?.source));
+test("Server documents compile to typed pages; decision kind is a confirmed decision", () => {
+  const docs = compileWiki(project());
+  const rule = docs.find(d => d.doc.title === "Buchungsregel");
+  assert.equal(rule.type, "regel");
+  const decision = docs.find(d => d.doc.decision);
+  assert.equal(decision.type, "entscheidung");
+  assert.equal(decision.doc.path, "decisions/d1.md");
+  assert.ok(docs.some(d => d.doc.title === "Notizen" && !d.doc.decision));
+  assert.ok(docs.some(d => d.doc.id === "project" && d.generated));
 });
 
-test("Rule table generates separate conditions at 6/7 and 12/13 and retains its origin", () => {
-  const docs = compileWiki(demoProject());
+test("Relations resolve and the graph links documents without dangling nodes", () => {
+  const docs = compileWiki(project());
+  const rule = docs.find(d => d.doc.title === "Buchungsregel");
+  assert.ok(rule.relations.some(r => r.rel === "gilt_für" && r.target === "Notizen"));
+  const { nodes, edges } = buildGraph(docs, false);
+  assert.ok(edges.some(e => e.source === rule.doc.id && e.target === "agent/notes.md" && e.rel === "gilt_für"));
+  assert.ok(!nodes.some(n => n.kind === "missing"));
+  assert.ok(backlinks(docs, docs.find(d => d.doc.title === "Notizen")).some(b => b.from === rule));
+});
+
+test("Object map turns the rule table into cases at 6/7 and 12/13", () => {
+  const docs = compileWiki(project());
   const { nodes, edges } = objectGraph(docs, options);
-  const rule = docs.find(d => d.type === "regel");
+  const rule = docs.find(d => d.doc.title === "Buchungsregel");
   for (const [label, expected] of [["1–6 Gäste", "Direkt buchen"], ["7–12 Gäste", "Anfrage senden"], ["ab 13 Gäste", "Telefonnummer anzeigen"]]) {
     const edge = edges.find(e => e.source === rule.doc.id && e.rel === label);
-    const outcome = nodes.find(n => n.id === edge.target);
-    assert.equal(outcome.title, expected);
-    assert.equal(outcome.page, rule);
+    assert.equal(nodes.find(n => n.id === edge.target).title, expected);
   }
   assert.ok(!objectGraph(docs, { ...options, hidden: new Set(["regel"]) }).nodes.some(n => n.kind === "value"));
 });
 
-test("Keep old demo edits and add missing linked pages once", () => {
-  const p = demoProject();
-  p.brain = p.brain.filter(d => ["Angebot v1", "Buchungsregel", "Kickoff-Meeting"].includes(d.title));
-  p.brain[0].content = "Eigene Änderung";
-  const updated = upgradeDemo(p);
-  assert.equal(updated.brain[0].content, "Eigene Änderung");
-  assert.equal(upgradeDemo(updated), updated);
-  assert.ok(buildGraph(compileWiki(updated), false).edges.some(e => e.rel === "erfüllt"));
+test("Answered Rückfrage appears as confirmed answer in the object map", () => {
+  const { nodes } = objectGraph(compileWiki(project()), options);
+  const answer = nodes.find(n => n.title === "Telefon");
+  assert.ok(answer);
+  assert.equal(answer.detail, "Bestätigte Antwort");
 });
 
-test("Mock and team input connect to actual pages without confirming a decision", () => {
-  const p = demoProject();
-  const { source, doc } = mockConnector("slack");
-  p.sources.push(source);
-  p.brain.push(doc, { id: "team", title: "Test", content: "Frau Huber prüft die Buchungsregel." });
+test("Exported wiki marks the decision confirmed and keeps originals", () => {
+  const p = project();
   const docs = compileWiki(p);
-  const rule = docs.find(d => d.doc.title === "Buchungsregel");
-  assert.equal(rule.type, "regel");
-  const incoming = backlinks(docs, rule);
-  for (const id of [doc.id, "team"]) {
-    assert.ok(incoming.some(x => x.from.doc.id === id && x.rel === "erwähnt"));
-  }
-  assert.ok(!docs.some(d => d.doc.decision));
-  assert.ok(rule.relations.some(r => r.rel === "gilt_für" && r.target === "Reservierungs-Widget"));
-});
-
-test("First valid answer appears in all four roles and in the exported wiki", () => {
-  const p = demoProject();
-  const q = p.questions[0];
-  assert.equal(answerQuestion(p, q.id, "invalid", "A"), p);
-  const next = answerQuestion(p, q.id, q.options[0], "A");
-  assert.equal(answerQuestion(next, q.id, q.options[1], "B"), next);
-  const docs = compileWiki(next);
   const decision = docs.find(d => d.doc.decision);
-  assert.ok(decision.relations.some(r => r.target === "Buchungsregel"));
-  for (const a of p.agents) {
-    assert.equal(agentContext(docs, a.role, p.tickets[3])[0], decision);
-  }
+  const files = wikiFiles(p, docs);
   const file = "wiki/" + wikiFilename(decision);
-  assert.ok(simulateTick(next).agents.find(a => a.id === q.agentId).files.includes(file));
-  const files = wikiFiles(next, docs);
-  assert.ok(files[file].includes(q.options[0]));
-  assert.ok(files["wiki/index.md"].includes(wikiFilename(decision)));
   assert.match(files[file], /x-ensemble-confirmed: true/);
+  assert.ok(files[file].includes("Telefon"));
+  assert.ok(files["wiki/index.md"].includes(wikiFilename(decision)));
+  assert.ok(files["log.md"].includes("Ereignis task"));
+  const rule = docs.find(d => d.doc.title === "Buchungsregel");
+  assert.ok(files["raw/" + wikiFilename(rule) + ".txt"].includes("Direkt buchen"));
+  assert.match(files["wiki/" + wikiFilename(rule)], /x-ensemble-confirmed: false/);
 });
 
 test("OKF titles, links, original sources and custom properties survive export", () => {
-  const p = demoProject();
+  const p = project();
   p.brain = [
     { id: "a", path: "a.md", title: "a", original: "Rohtext", content: "---\ntype: regel\ntitle: Vorgabe\nx-team: Test\n---\n[Quelle](./input.md)" },
     { id: "b", path: "input.md", title: "Beleg", content: "Text" },
@@ -104,4 +81,18 @@ test("OKF titles, links, original sources and custom properties survive export",
   assert.equal(files["raw/page-a.md.txt"], "Rohtext");
   assert.match(files["wiki/page-a.md"], /x-team: Test/);
   assert.match(files["wiki/page-a.md"], /\[Quelle\]\(page-b.md\)/);
+});
+
+test("Demo input carries the booking rule document and mentions the rule", () => {
+  const input = demoProjectInput();
+  const rule = input.context.find(d => d.title === "Buchungsregel");
+  assert.ok(rule, "context has Buchungsregel");
+  for (const s of ["1–6", "7–12", "ab 13"]) {
+    assert.ok(rule.content.includes(s), "rule doc has " + s);
+    assert.ok(input.description.includes(s), "description has " + s);
+  }
+  assert.ok(input.description.includes("Buchungsregel"));
+  assert.ok(!input.context.some(d => d.title.toLowerCase().includes("kundenprofil")));
+  assert.equal(rule.source, "Gmail");
+  assert.ok(input.context.every(d => typeof d.source === "string" && d.source.length > 0));
 });

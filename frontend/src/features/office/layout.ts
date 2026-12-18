@@ -2,7 +2,7 @@
 // Actors stand on "spots" (feet position). Walking uses Manhattan routes: spot → its aisle row → its lane
 // column → the main corridor → the target lane → target aisle → target spot, so nobody walks through desks.
 import type { FurnitureKind } from "./furniture";
-import type { Agent, Role } from "../../lib/types";
+import type { BuildAgent, BuildRole as Role } from "../../../../shared/build";
 
 export const HUMAN = "human";
 
@@ -83,7 +83,7 @@ function workstation(pieces: Piece[], owner: string, x: number, y: number, aisle
   return { seat, visit };
 }
 
-export function officeLayout(agents: Agent[], roleColor: Record<Role, string>): OfficeLayout {
+export function officeLayout(agents: Pick<BuildAgent, "id" | "role">[], roleColor: Record<Role, string>): OfficeLayout {
   const pieces: Piece[] = [];
   const zones: Zone[] = [];
   const seats = new Map<string, Spot>();

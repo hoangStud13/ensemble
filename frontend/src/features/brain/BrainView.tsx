@@ -1,14 +1,13 @@
 import { AgentAvatar } from "../../components/AgentAvatar";
-import { PageIcon, SourceMark } from "./PageIcon";
-import { lazy, Suspense, useMemo, useState, type ChangeEvent } from "react";
+import { PageIcon } from "./PageIcon";
+import { lazy, Suspense, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { BrandIcon } from "../../components/BrandIcon";
 import { Icon } from "../../components/Icon";
 import type { IconName } from "../../components/icons";
-import { mockConnector } from "../../demo/mockConnector";
+import { mockConnector, sourceLabel } from "../../demo/mockConnector";
+import { useBuild } from "../../lib/build";
 import { CONNECTORS } from "../../lib/roles";
-import { logEntry } from "../../lib/store";
-import { uid } from "../../lib/plan";
-import type { BrainDoc, ConnectorId, Source } from "../../lib/types";
+import type { BrainDoc, ConnectorId } from "../../lib/types";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { Markdown } from "./markdown";
 import { backlinks, compileWiki, resolve, findByTitle, NOTE_TYPES, parseDoc, type NoteType } from "./ontology";
@@ -19,6 +18,7 @@ const GraphView = lazy(() => import("./GraphView"));
 
 type AddMode = "mcp" | "text" | null;
 type Mode = "doc" | "graph" | "onto";
+type Kind = "context" | "agent" | "decision";
 
 const MODES: { id: Mode; label: string; icon: IconName }[] = [
   { id: "graph", label: "Graph", icon: "account_tree" },
@@ -26,11 +26,15 @@ const MODES: { id: Mode; label: string; icon: IconName }[] = [
   { id: "onto", label: "Wiki", icon: "category" },
 ];
 
-export function BrainView({ project, update, me }: TabProps) {
+const KIND_LABEL: Record<Kind, string> = { context: "Kontext", agent: "Agent", decision: "Beschluss" };
+const KINDS = Object.keys(KIND_LABEL) as Kind[];
+
+export function BrainView({ project }: TabProps) {
+  const { brain, busy, uploading, actionError, saveBrainDoc, deleteBrainDoc, upload: uploadFile } = useBuild();
   const [selection, setSelectedId] = useState<string>();
-  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<Kind | null>(null);
   const [query, setQuery] = useState("");
-  const [showSources, setShowSources] = useState(false);
+  const [showKinds, setShowKinds] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState("");
   const [addMode, setAddMode] = useState<AddMode>(null);
@@ -38,21 +42,46 @@ export function BrainView({ project, update, me }: TabProps) {
   const [noteText, setNoteText] = useState("");
   const [noteType, setNoteType] = useState<NoteType>("notiz");
   const [mode, setMode] = useState<Mode>("graph");
+  // Title of a document just sent to the server: opened as soon as it shows up in the knowledge base.
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null);
 
-  const parsed = useMemo(() => compileWiki(project), [project.brain, project.sources, project.customer, project.description, project.client, project.tickets]);
-  const selectedId = selection ?? parsed.find(d => d.type === "regel")?.doc.id ?? parsed[0].doc.id;
-  const source = project.sources.find(s => s.id === sourceFilter);
+  // The server's documents are the only source; the id is the server path.
+  const kinds = useMemo(() => new Map<string, Kind>(brain.map((f) => [f.path, f.kind])), [brain]);
+  const docs0: BrainDoc[] = useMemo(
+    () => brain.map((f) => ({ id: f.path, path: f.path, title: f.title, content: f.content, decision: f.kind === "decision", source: f.source })),
+    [brain],
+  );
+  // project.tickets is a new array on every stream message; recompile (and re-layout the graph) only
+  // when a ticket the wiki can refer to really changed.
+  const ticketsKey = project.tickets.map((t) => `${t.id}\u0000${t.status}\u0000${t.title}\u0000${t.description}`).join("\u0001");
+  const tickets = useMemo(() => project.tickets, [ticketsKey]); // keyed on content on purpose
+  const parsed = useMemo(
+    () => compileWiki({ brain: docs0, customer: project.customer, description: project.description, client: project.client, tickets }),
+    [docs0, project.customer, project.description, project.client, tickets],
+  );
+  const kindOf = (id: string): Kind | undefined => kinds.get(id);
+  const selectedId = selection ?? parsed.find((d) => d.type === "regel")?.doc.id ?? parsed[0]?.doc.id;
+
+  useEffect(() => {
+    if (!pendingTitle) return;
+    const hit = docs0.find((d) => d.title === pendingTitle);
+    if (hit) {
+      setPendingTitle(null);
+      setSelectedId(hit.id);
+    }
+  }, [pendingTitle, docs0]);
 
   const q = query.trim().toLowerCase();
   const docs = parsed.filter(
     ({ doc: d }) =>
-      (!sourceFilter || d.sourceId === sourceFilter) &&
+      (!kindFilter || kindOf(d.id) === kindFilter) &&
       (!q || d.title.toLowerCase().includes(q) || d.content.toLowerCase().includes(q)),
   );
   const decisions = docs.filter(({ doc }) => doc.decision);
   const knowledge = docs.filter(({ doc }) => !doc.decision);
   const selectedParsed = parsed.find((d) => d.doc.id === selectedId);
   const selected = selectedParsed?.doc;
+  const selectedKind = selected ? kindOf(selected.id) : undefined;
   const linkHandler = {
     exists: (title: string) => !!findByTitle(parsed, title),
     open: (title: string) => {
@@ -62,64 +91,50 @@ export function BrainView({ project, update, me }: TabProps) {
     },
   };
   const unusedConnectors = (Object.keys(CONNECTORS) as ConnectorId[]).filter(
-    (c) => !project.sources.some((s) => s.connector === c),
+    (c) => !docs0.some((d) => d.title === mockConnector(c).doc.title),
   );
 
-  function addDoc(source: Source, doc: Omit<BrainDoc, "id" | "sourceId">, isNewSource: boolean) {
-    const newDoc: BrainDoc = { ...doc, id: uid(), sourceId: source.id };
-    update((p) => ({
-      ...p,
-      sources: isNewSource
-        ? [...p.sources, { ...source, docs: 1 }]
-        : p.sources.map((s) => (s.id === source.id ? { ...s, docs: s.docs + 1 } : s)),
-      brain: [...p.brain, newDoc],
-      log: [...p.log, logEntry(me, "Wiki hinzugefügt · " + newDoc.title, "agent")],
-    }));
-    setSelectedId(newDoc.id);
-    setSourceFilter(null);
-    setQuery("");
-    setShowSources(false);
-    setMode("doc");
-    setEditing(false);
-    setAddMode(null);
+  /** False when the server refused; the reason is shown through actionError and the input stays. */
+  const save = (input: { path?: string; title: string; content: string; source?: string }) => saveBrainDoc(input);
+
+  async function connect(c: ConnectorId) {
+    const { doc, source } = mockConnector(c);
+    if (await save({ title: doc.title, content: doc.content, source: sourceLabel(source) })) {
+      setPendingTitle(doc.title);
+      setMode("doc");
+      setAddMode(null);
+    }
   }
 
-  function connect(c: ConnectorId) {
-    const { source, doc } = mockConnector(c);
-    addDoc(source, doc, true);
-  }
-
-  function upload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+  async function upload(e: ChangeEvent<HTMLInputElement>) {
+    const files = [...(e.target.files ?? [])];
     e.target.value = "";
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const source: Source = { id: uid(), kind: "upload", name: file.name, docs: 0 };
-      const content = String(reader.result ?? "");
-      const title = /^# (.+)$/m.exec(content)?.[1]?.trim() ?? file.name.replace(/\.[^.]+$/, "");
-      addDoc(source, { title, path: file.name, content }, true);
-    };
-    reader.readAsText(file);
+    // Stop at the first refused file, so its error stays visible and nothing after it is sent.
+    for (const file of files) {
+      if (!(await uploadFile(file))) return;
+    }
   }
 
-  function saveNote() {
-    if (!noteTitle.trim() || !noteText.trim()) return;
-    const existing = project.sources.find((s) => s.kind === "text");
-    const source: Source = existing ?? { id: uid(), kind: "text", name: "Notizen", docs: 0 };
-    addDoc(source, { title: noteTitle.trim(), content: `---\ntype: ${noteType}\n---\n${noteText}` }, !existing);
-    setNoteTitle("");
-    setNoteText("");
+  async function saveNote() {
+    const title = noteTitle.trim();
+    if (!title || !noteText.trim()) return;
+    if (await save({ title, content: `---\ntype: ${noteType}\n---\n${noteText}` })) {
+      setPendingTitle(title);
+      setNoteTitle("");
+      setNoteText("");
+      setMode("doc");
+      setEditing(false);
+      setAddMode(null);
+    }
   }
 
   /** Clicking a link to a note that does not exist yet creates it, like in Obsidian. */
-  function createNote(title: string) {
-    const existing = project.sources.find((s) => s.kind === "text");
-    const source: Source = existing ?? { id: uid(), kind: "text", name: "Notizen", docs: 0 };
+  async function createNote(title: string) {
     const content = `---\ntype: notiz\n---\n# ${title}\n\n`;
-    addDoc(source, { title, content }, !existing);
-    setEditText(content);
-    setEditing(true);
+    if (await save({ title, content })) {
+      setPendingTitle(title);
+      setMode("doc");
+    }
   }
 
   function startEdit() {
@@ -128,14 +143,17 @@ export function BrainView({ project, update, me }: TabProps) {
     setEditing(true);
   }
 
-  function saveEdit() {
+  async function saveEdit() {
     if (!selected || selectedParsed?.generated || selected.decision) return;
-    update((p) => ({
-      ...p,
-      log: [...p.log, logEntry(me, "Wiki bearbeitet · " + selected.title, "agent")],
-      brain: p.brain.map(d => d.id === selected.id ? { ...d, original: d.original ?? d.content, content: editText } : d),
-    }));
-    setEditing(false);
+    if (await save({ path: selected.id, title: selected.title, content: editText })) setEditing(false);
+  }
+
+  async function remove() {
+    if (!selected || selectedParsed?.generated || !window.confirm(`„${selected.title}“ aus dem Projektwissen löschen?`)) return;
+    if (await deleteBrainDoc(selected.id)) {
+      setSelectedId(undefined);
+      setEditing(false);
+    }
   }
 
   function select(id: string) {
@@ -146,7 +164,8 @@ export function BrainView({ project, update, me }: TabProps) {
 
   const docItem = (page: ReturnType<typeof parseDoc>) => {
     const d = page.doc;
-    const src = project.sources.find((s) => s.id === d.sourceId);
+    const kind = kindOf(d.id);
+    const source = d.source;
     return (
       <li key={d.id}>
         <button
@@ -157,14 +176,16 @@ export function BrainView({ project, update, me }: TabProps) {
           <span className="brain__doc-text">
             <span className="brain__doc-title">{d.title}</span>
             <span className="brain__origin small muted">
-              {src && <SourceMark source={src} size={13} />}
-              <span>{src?.name ?? NOTE_TYPES[page.type].label}</span>
+              <span>{kind ? KIND_LABEL[kind] : NOTE_TYPES[page.type].label}</span>
+              {source && <span>· {source}</span>}
             </span>
           </span>
         </button>
       </li>
     );
   };
+
+  const readOnly = !selectedParsed || selectedParsed.generated || !selectedKind || selected?.decision;
 
   return (
     <div className="brain">
@@ -173,31 +194,30 @@ export function BrainView({ project, update, me }: TabProps) {
           <h3>Projektwissen</h3>
           <span className="badge" aria-live="polite">{docs.length} von {parsed.length}</span>
         </div>
+        <p className="small muted">Dieses Wissen geht bei jedem Prompt an alle Agenten mit.</p>
         <input type="search" className="brain__search" aria-label="Projektwissen durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Titel und Inhalte durchsuchen" />
-        <button className="brain__source brain__filter" aria-expanded={showSources} onClick={() => setShowSources(!showSources)}>
-          {source ? <SourceMark source={source} /> : <Icon name="cognition" size={18} />}
-          <span className="brain__source-name">{source?.name ?? "Alle Quellen"}</span>
-          {!source && project.sources.slice(0, 4).map(s => <SourceMark source={s} key={s.id} />)}
-          <span aria-hidden="true">{showSources ? "▴" : "▾"}</span>
+        <button className="brain__source brain__filter" aria-expanded={showKinds} onClick={() => setShowKinds(!showKinds)}>
+          <Icon name="cognition" size={18} />
+          <span className="brain__source-name">{kindFilter ? KIND_LABEL[kindFilter] : "Alle Arten"}</span>
+          <span aria-hidden="true">{showKinds ? "▴" : "▾"}</span>
         </button>
-        {showSources && (
+        {showKinds && (
           <ul className="brain__list">
             <li>
-              <button className={`brain__source${sourceFilter === null ? " brain__source--active" : ""}`} onClick={() => { setSourceFilter(null); setShowSources(false); }}>
+              <button className={`brain__source${kindFilter === null ? " brain__source--active" : ""}`} onClick={() => { setKindFilter(null); setShowKinds(false); }}>
                 <Icon name="cognition" size={16} />
-                <span className="brain__source-name">Alle Quellen</span>
-                <span className="badge">{parsed.length}</span>
+                <span className="brain__source-name">Alle Arten</span>
+                <span className="badge">{docs0.length}</span>
               </button>
             </li>
-            {project.sources.map((s) => (
-              <li key={s.id}>
+            {KINDS.map((k) => (
+              <li key={k}>
                 <button
-                  className={`brain__source${sourceFilter === s.id ? " brain__source--active" : ""}`}
-                  onClick={() => { setSourceFilter(s.id); setShowSources(false); }}
+                  className={`brain__source${kindFilter === k ? " brain__source--active" : ""}`}
+                  onClick={() => { setKindFilter(k); setShowKinds(false); }}
                 >
-                  <SourceMark source={s} />
-                  <span className="brain__source-name">{s.name}</span>
-                  <span className="badge">{project.brain.filter(d => d.sourceId === s.id).length}</span>
+                  <span className="brain__source-name">{KIND_LABEL[k]}</span>
+                  <span className="badge">{brain.filter((f) => f.kind === k).length}</span>
                 </button>
               </li>
             ))}
@@ -211,7 +231,7 @@ export function BrainView({ project, update, me }: TabProps) {
             </button>
             <label className="btn btn--sm">
               <Icon name="arrow_upload_progress" size={14} /> Datei
-              <input type="file" accept=".md,.txt,.csv,.json,text/*" hidden onChange={upload} />
+              <input type="file" multiple accept=".md,.txt,.csv,.json,text/*" hidden disabled={uploading} onChange={(e) => void upload(e)} />
             </label>
             <button className={`btn btn--sm${addMode === "text" ? " btn--primary" : ""}`} onClick={() => setAddMode(addMode === "text" ? null : "text")}>
               <Icon name="ink_pen" size={14} /> Notiz
@@ -223,7 +243,7 @@ export function BrainView({ project, update, me }: TabProps) {
               <span className="small muted">MCP-Demo · Beispieldaten aus Bistro Wien</span>
               {unusedConnectors.length === 0 && <span className="small muted">Alle Konnektoren sind verbunden.</span>}
               {unusedConnectors.map((c) => (
-                <button key={c} className="brain__connector" onClick={() => connect(c)}>
+                <button key={c} className="brain__connector" disabled={busy} onClick={() => void connect(c)}>
                   <BrandIcon id={c} size={16} />
                   <span>
                     <strong>{CONNECTORS[c].label}</strong>
@@ -254,14 +274,15 @@ export function BrainView({ project, update, me }: TabProps) {
                 Inhalt (Markdown, [[Links]] zu anderen Notizen)
                 <textarea value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="# Notiz&#10;&#10;- Punkt eins" />
               </label>
-              <button className="btn btn--primary btn--sm" disabled={!noteTitle.trim() || !noteText.trim()} onClick={saveNote}>
+              <button className="btn btn--primary btn--sm" disabled={busy || !noteTitle.trim() || !noteText.trim()} onClick={() => void saveNote()}>
                 Notiz speichern
               </button>
             </div>
           )}
+          {actionError && <p className="small" role="alert" style={{ color: "#b42318", fontWeight: 600 }}>{actionError}</p>}
         </div>
-        {(q || sourceFilter) && (
-          <button className="btn btn--ghost btn--sm" onClick={() => { setQuery(""); setSourceFilter(null); }}>
+        {(q || kindFilter) && (
+          <button className="btn btn--ghost btn--sm" onClick={() => { setQuery(""); setKindFilter(null); }}>
             Suche und Filter zurücksetzen
           </button>
         )}
@@ -302,7 +323,7 @@ export function BrainView({ project, update, me }: TabProps) {
 
         {mode === "graph" && (
           <Suspense fallback={<p className="muted">Graph wird geladen …</p>}>
-            <GraphView docs={parsed} selectedId={selectedId} onOpen={select} onCreate={createNote} />
+            <GraphView docs={parsed} selectedId={selectedId ?? ""} onOpen={select} onCreate={(t) => void createNote(t)} />
           </Suspense>
         )}
         {mode === "onto" && <OntologyView project={project} docs={parsed} onOpen={select} />}
@@ -314,20 +335,26 @@ export function BrainView({ project, update, me }: TabProps) {
                 <PageIcon page={selectedParsed} size={24} />
                 <h3>{selected.title}</h3>
                 <span className="badge">{NOTE_TYPES[selectedParsed.type].label}</span>
+                {selectedKind && <span className="badge">{KIND_LABEL[selectedKind]}</span>}
               </div>
-              {selectedParsed.generated || selected.decision ? null : editing ? (
+              {readOnly ? null : editing ? (
                 <div className="row">
                   <button className="btn btn--ghost btn--sm" onClick={() => setEditing(false)}>
                     Abbrechen
                   </button>
-                  <button className="btn btn--primary btn--sm" onClick={saveEdit}>
+                  <button className="btn btn--primary btn--sm" disabled={busy} onClick={() => void saveEdit()}>
                     Speichern
                   </button>
                 </div>
               ) : (
-                <button className="btn btn--sm" onClick={startEdit}>
-                  <Icon name="ink_pen" size={14} /> Bearbeiten
-                </button>
+                <div className="row">
+                  <button className="btn btn--sm" onClick={startEdit}>
+                    <Icon name="ink_pen" size={14} /> Bearbeiten
+                  </button>
+                  <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void remove()}>
+                    Löschen
+                  </button>
+                </div>
               )}
             </header>
             {editing ? (
@@ -335,12 +362,6 @@ export function BrainView({ project, update, me }: TabProps) {
             ) : (
               <>
                 <Properties doc={selectedParsed} docs={parsed} onOpen={select} links={linkHandler} />
-                {selected.original !== undefined && (
-                  <details>
-                    <summary>Original anzeigen</summary>
-                    <pre className="brain__raw">{selected.original}</pre>
-                  </details>
-                )}
                 <Markdown source={selectedParsed.body} onLink={linkHandler} />
                 <Backlinks items={backlinks(parsed, selectedParsed)} onOpen={select} />
               </>
@@ -396,7 +417,6 @@ function Properties({ doc, docs, onOpen, links }: { docs: ReturnType<typeof pars
                     else links.open(r.target);
                   }}
                 >
-                  {hit?.source && <SourceMark source={hit.source} size={14} />}
                   {r.target}
                 </a>
               </dd>

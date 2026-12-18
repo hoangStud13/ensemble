@@ -1,17 +1,5 @@
 import type { ReactNode } from "react";
-import { Glyph } from "./glyphs";
-import {
-  ACTIVITY,
-  FLOW,
-  FLOW_CURSORS,
-  FLOW_EDGES,
-  FLOW_EDGE_LABELS,
-  FLOW_NODES,
-  FLOW_PIN,
-  FLOW_TAGS,
-  PEOPLE,
-  type NodeIcon,
-} from "./mock";
+import { FLOW, FLOW_EDGES, FLOW_EDGE_LABELS, FLOW_NODES, type NodeIcon } from "./mock";
 
 /** Icon tile of a node: neutral, blue (service) or lime (AI). */
 const ICONS: Record<NodeIcon, { tone: "neutral" | "blue" | "lime"; body: ReactNode }> = {
@@ -71,7 +59,7 @@ const ICONS: Record<NodeIcon, { tone: "neutral" | "blue" | "lime"; body: ReactNo
   },
 };
 
-/** Backend view: the realtime backend as a flow of nodes, with who works on which node. */
+/** Backend view: a fixed example architecture as a flow of nodes, clearly marked as an illustration. */
 export function BackendCanvas() {
   return (
     <>
@@ -130,50 +118,18 @@ export function BackendCanvas() {
             </div>
           ))}
 
-          {FLOW_TAGS.map((t) => (
-            <div
-              key={t.text}
-              className="ws-tag ws-tag--flow"
-              style={{ left: t.left, top: t.top, background: PEOPLE[t.who].color, color: PEOPLE[t.who].ink }}
-            >
-              {t.text}
-            </div>
-          ))}
-
-          <button
-            type="button"
-            className="ws-pin ws-pin--flow"
-            aria-label={FLOW_PIN.label}
-            style={{ left: FLOW_PIN.left, top: FLOW_PIN.top, background: PEOPLE[FLOW_PIN.who].color, color: PEOPLE[FLOW_PIN.who].ink }}
-          >
-            {FLOW_PIN.count}
-          </button>
-
           <div className="ws-flow__legend">
-            <span>━ live</span>
-            <span>┅ geplant</span>
+            <span>━ Datenfluss</span>
+            <span>┅ geplant (im Beispiel)</span>
             <span className="ws-flow__label--ai">━ AI-Pfad</span>
           </div>
-
-          {FLOW_CURSORS.map((c) => (
-            <div key={c.who} className="ws-cursor" aria-hidden="true" style={{ left: c.left, top: c.top }}>
-              <Glyph.Cursor color={PEOPLE[c.who].color} />
-              <span style={{ background: PEOPLE[c.who].color, color: PEOPLE[c.who].ink }}>{PEOPLE[c.who].name}</span>
-            </div>
-          ))}
         </div>
       </div>
 
-      <section className="ws-activity" aria-label="Aktivität">
-        {ACTIVITY.map((a) => (
-          <div key={a.id} className="ws-activity__card">
-            <b className={a.deploy ? "ws-flow__label--ai" : undefined}>{a.who}</b>{" "}
-            {a.before && <span className="ws-muted">{a.before} </span>}
-            {a.mono && <span className="ws-mono">{a.mono} </span>}
-            <span className="ws-muted">{a.text}</span>
-          </div>
-        ))}
-      </section>
+      <p className="ws-flow-note" role="note">
+        Beispiel-Architektur: eine feste Illustration, wie ein Echtzeit-Backend aussehen kann. Sie zeigt nicht den Stand dieses Projekts.
+        Was die Agenten wirklich gebaut haben, steht in der Ansicht Frontend und im Board.
+      </p>
     </>
   );
 }

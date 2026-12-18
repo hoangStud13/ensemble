@@ -88,3 +88,24 @@
   color: #b42318;
   font-weight: 600;
 }
+
+.bbar__chip--planning {
+  background: #efe6fb;
+  color: #5b2d91;
+}
+
+.bbar__pulse {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #8e4ec6;
+  animation: bbar-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes bbar-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}

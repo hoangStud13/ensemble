@@ -12,10 +12,12 @@ const KINDS: Record<Kind, { label: string; icon: IconName }> = {
   antwort: { label: "Antworten", icon: "comment_bank" },
   zuweisung: { label: "Zuweisungen", icon: "join" },
   agent: { label: "Agenten", icon: "automation" },
-  kunde: { label: "Kunde", icon: "attach_email" },
 };
 
 const KIND_ORDER = Object.keys(KINDS) as Kind[];
+
+/** Unknown kinds (e.g. from a newer server) fall back to the agent category instead of breaking the view. */
+const kindOf = (k: string): Kind => (Object.prototype.hasOwnProperty.call(KINDS, k) ? (k as Kind) : "agent");
 
 const stamp = (at: number) =>
   new Date(at).toLocaleString("de-AT", {
@@ -30,9 +32,11 @@ const stamp = (at: number) =>
 export function LogView({ project }: TabProps) {
   const [filter, setFilter] = useState<Kind | "all">("all");
 
+  // The log is written by the server only; this view just reads it.
+  const who = (id: string) => project.agents.find((a) => a.id === id)?.name ?? (id === "team" ? "Team" : id);
   const entries = [...project.log].sort((a, b) => b.at - a.at);
-  const visible = filter === "all" ? entries : entries.filter((e) => e.kind === filter);
-  const count = (k: Kind) => entries.filter((e) => e.kind === k).length;
+  const visible = filter === "all" ? entries : entries.filter((e) => kindOf(e.kind) === filter);
+  const count = (k: Kind) => entries.filter((e) => kindOf(e.kind) === k).length;
 
   function exportMarkdown() {
     const lines = [
@@ -42,7 +46,7 @@ export function LogView({ project }: TabProps) {
       "",
       "| Zeitpunkt | Art | Wer | Was |",
       "|---|---|---|---|",
-      ...entries.map((e) => `| ${stamp(e.at)} | ${KINDS[e.kind].label} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
+      ...entries.map((e) => `| ${stamp(e.at)} | ${KINDS[kindOf(e.kind)].label} | ${e.who} | ${e.text.replace(/\|/g, "\\|")} |`),
       "",
     ];
     const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/markdown" }));
@@ -94,16 +98,23 @@ export function LogView({ project }: TabProps) {
       ) : (
         <ol className="log__timeline">
           {visible.map((e) => (
-            <li key={e.id} className={`log__entry log__entry--${e.kind}`}>
+            <li key={e.id} className={`log__entry log__entry--${kindOf(e.kind)}`}>
               <span className="log__icon">
-                <Icon name={KINDS[e.kind].icon} size={16} />
+                <Icon name={KINDS[kindOf(e.kind)].icon} size={16} />
               </span>
               <div className="log__body">
                 <div>
-                  <strong>{e.who}</strong> {e.text}
+                  <strong>{e.who}</strong>
+                  {e.from && e.to && (
+                    <span className="small muted">
+                      {" "}
+                      {who(e.from)} → {who(e.to)}
+                    </span>
+                  )}{" "}
+                  {e.text}
                 </div>
                 <div className="small muted">
-                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time> · {KINDS[e.kind].label}
+                  <time dateTime={new Date(e.at).toISOString()}>{stamp(e.at)}</time> · {KINDS[kindOf(e.kind)].label}
                 </div>
               </div>
             </li>

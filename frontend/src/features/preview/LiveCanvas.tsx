@@ -1,5 +1,6 @@
 import type { BuildState } from "../../../../shared/build";
 import type { BuildStatus } from "../../lib/build";
+import { API_BASE } from "../../lib/config";
 
 interface Props {
   status: BuildStatus;
@@ -33,6 +34,10 @@ export function LiveCanvas({ status, state, page, playing }: Props) {
   }
 
   if (!state.site || !state.site.files.includes(page)) {
+    if (state.phase === "planning") {
+      const pm = state.team.find((a) => a.role === "pm");
+      return <Placeholder title="Der PM plant" text={pm?.step ? `${pm.name}: ${pm.step}` : "Der PM-Agent zerlegt den Projektkontext in Tickets. Danach kann das Team starten."} />;
+    }
     return state.phase === "building" ? (
       <Placeholder title="Das Team arbeitet" text="Sobald die erste Datei fertig ist, erscheint die Seite hier und aktualisiert sich nach jedem Schritt." />
     ) : (
@@ -42,7 +47,8 @@ export function LiveCanvas({ status, state, page, playing }: Props) {
 
   const working = state.team.find((a) => a.status === "working");
   // The version in the address makes the frame reload after every step of the agents.
-  const src = `/sites/${encodeURIComponent(state.projectId)}/${page}?v=${state.site.version}`;
+  // The server serves the site; with a separate API origin (VITE_API_URL) the frame has to point there too.
+  const src = `${API_BASE}/sites/${encodeURIComponent(state.projectId)}/${page}?v=${state.site.version}`;
 
   return (
     <div className={`ws-frame ws-frame--live ${playing ? "ws-frame--play" : ""}`}>

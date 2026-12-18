@@ -41,7 +41,7 @@ export function CustomerProfile({ project, update }: Pick<TabProps, "project" | 
   const [adding, setAdding] = useState(false);
   const [expanded, setExpanded] = useState("");
   const [saved, setSaved] = useState(false);
-  const demo = project.id === "bistro-wien" ? bistro : undefined;
+  const demo = project.demo ? bistro : undefined;
   const name = demo ? project.name : project.client || project.name;
   const contacts = [...(demo?.contacts ?? []), ...(project.customerContacts ?? [])];
   const team: CustomerContact[] = demo ? [demo.manager] : project.members.map((member) => ({

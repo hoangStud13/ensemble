@@ -1,9 +1,9 @@
 import { AgentAvatar } from "../../components/AgentAvatar";
 import { Icon } from "../../components/Icon";
-import { PageIcon, typeIcons } from "./PageIcon";
+import { typeIcons } from "./PageIcon";
 import type { Project } from "../../lib/types";
 import { ROLES } from "../../lib/roles";
-import { agentContext, NOTE_TYPES, resolve, type ParsedDoc } from "./ontology";
+import { NOTE_TYPES, resolve, type ParsedDoc } from "./ontology";
 
 export function OntologyView({ docs, project, onOpen }: { project: Project; docs: ParsedDoc[]; onOpen: (docId: string) => void }) {
   const types = [...new Set(docs.map(d => d.type))];
@@ -11,17 +11,21 @@ export function OntologyView({ docs, project, onOpen }: { project: Project; docs
     const to = resolve(docs, r);
     return to ? [{ from, to, rel: r.rel }] : [];
   }));
-  function button(d: ParsedDoc, withIcon = false) {
+  function button(d: ParsedDoc) {
     return <button className="onto__note" onClick={() => onOpen(d.doc.id)}>
-      {(withIcon || d.source) && <PageIcon page={d} size={16} />}
-      <span>{d.source?.name ?? d.doc.title}</span>
+      <span>{d.doc.title}</span>
     </button>;
   }
+  // What the server actually sends: every stored document, not the pages this view derives on top.
+  const stored = docs.filter(d => !d.generated);
   return (
     <div className="onto">
       <section>
-        <h4 className="brain__group">Agentenkontext · Simulation</h4>
-        <p className="small muted">Die ersten drei Seiten je Aufgabe. Bestätigte Antworten haben Vorrang.</p>
+        <h4 className="brain__group">Agentenkontext</h4>
+        <p className="small muted">
+          Jeder Agent bekommt bei jedem Prompt das ganze Projektwissen mit: {stored.length} Dokument{stored.length === 1 ? "" : "e"}.
+          Zuerst der Kontext, dann die Beschlüsse, dann die Notizen der Agenten. Sehr lange Dokumente werden gekürzt.
+        </p>
         <div className="onto__agents">
           {project.agents.map(agent => {
             const ticket = project.tickets.find(t => t.id === agent.ticketId);
@@ -30,14 +34,7 @@ export function OntologyView({ docs, project, onOpen }: { project: Project; docs
                 <AgentAvatar agent={agent} size={38} />
                 <div>
                   <strong>{agent.name}</strong> <span className="small muted">{ROLES[agent.role].label}</span>
-                  <p className="small muted">{ticket?.title ?? "Keine aktive Aufgabe"}</p>
-                  {ticket && (
-                    <div className="onto__notes">
-                      {agentContext(docs, agent.role, ticket).slice(0, 3).map(page => (
-                        <span key={page.doc.id}>{button(page, true)}</span>
-                      ))}
-                    </div>
-                  )}
+                  <p className="small muted">{ticket ? `${ticket.key} · ${ticket.title}` : "Keine aktive Aufgabe"}</p>
                 </div>
               </div>
             );

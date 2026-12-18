@@ -598,3 +598,159 @@ a {
   border-color: var(--border);
   background: var(--surface-2);
 }
+
+/* Form errors (login, join, wizard, projects) */
+.form-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fde4e4;
+  color: #a1262a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Registration: avatar next to the name */
+.login__avatar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.login__avatar-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.login__grow {
+  flex: 1;
+}
+
+/* Join page */
+.join-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.join-card__members {
+  margin-left: auto;
+}
+
+/* Projects from the server */
+.projects-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.project-card__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-card__progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.project-card__progress > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.3s;
+}
+
+/* Workspace header: members and invite */
+.ws-members {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ws-members__faces {
+  display: flex;
+  align-items: center;
+}
+
+.ws-members__face {
+  display: inline-flex;
+  margin-left: -6px;
+  border: 2px solid;
+  border-radius: 30%;
+  background: var(--surface);
+  opacity: 0.55;
+}
+
+.ws-members__face:first-child {
+  margin-left: 0;
+}
+
+.ws-members__face.is-online {
+  opacity: 1;
+}
+
+.ws-members__more {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ws-offline {
+  padding: 6px 20px;
+  background: #fff4d6;
+  color: #8a5a00;
+  font-size: 13px;
+}
+
+.invite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.invite p {
+  margin: 0;
+}
+
+.invite__link {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.invite__sub {
+  margin-top: 4px;
+}
+
+.invite__members {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.invite__actions {
+  justify-content: flex-end;
+}
+
+.np-submit-error {
+  margin-top: 12px;
+}

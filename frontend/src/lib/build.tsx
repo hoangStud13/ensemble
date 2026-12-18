@@ -1,26 +1,53 @@
-// Client side of the build flow: one live connection per open project. The server owns the state
-// (phase, team, tasks, agent conversation, built site, feedback); this file streams it in, offers
-// the actions and mirrors it into the local project, so Board, Second Brain and Protokoll show it.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { BrainFile, BuildEvent, BuildInit, BuildState } from "../../../shared/build";
-import type { Agent, BrainDoc, LogEntry, Project, Ticket } from "./types";
+// Client side of one open project: the server owns the whole state (members, team, tickets,
+// decisions, agent conversation, knowledge base, built site) and streams it over SSE. This file
+// follows that stream, offers the actions, and projects the state onto the `Project` view model.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { BrainDocInput, TicketInput, TicketPatch } from "../../../shared/api";
+import type { BrainFile, BuildAgent, BuildEvent, BuildState } from "../../../shared/build";
+import { api, ApiError, errorMessage, joinUrl, streamUrl } from "./api";
+import type { LocalProject } from "./store";
+import { useStore } from "./store";
+import type { Agent, AgentStatus, BrainDoc, LogEntry, Member, Project, Question, Ticket } from "./types";
 
 export type BuildStatus = "connecting" | "online" | "offline";
+/** forbidden: the user is not a member (403); missing: no such project (404) */
+export type BuildAccess = "ok" | "forbidden" | "missing";
 
-interface Build {
+export interface Build {
   status: BuildStatus;
-  /** null until the server answered */
+  /** Live server state of the open project; null until the server answered */
   state: BuildState | null;
-  /** Message of the last failed action, shown next to the controls */
-  actionError: string | null;
-  busy: boolean;
-  /** Name of the person at this laptop */
+  /** Knowledge documents with content */
+  brain: BrainFile[];
+  /** Display name of the logged-in user */
   me: string;
-  upload: (file: File) => Promise<void>;
-  start: () => Promise<void>;
-  sendFeedback: (text: string) => Promise<void>;
-  ask: (text: string) => Promise<void>;
-  confirm: () => Promise<void>;
+  /** User id of the logged-in user; `state.confirmed` and `state.present` hold user ids */
+  meId: string;
+  /** An action other than an upload is running */
+  busy: boolean;
+  /** An upload is running; kept apart so a long upload does not lock unrelated buttons */
+  uploading: boolean;
+  /** Message of the last failed action, shown next to the controls; clears itself after a while */
+  actionError: string | null;
+  /** Whether the project could be opened at all */
+  access: BuildAccess;
+  // Every action resolves to true on success and false on failure (the reason is in actionError),
+  // so callers clear their input or close a dialog only when the server took the change.
+  upload(file: File): Promise<boolean>;
+  start(): Promise<boolean>;
+  sendFeedback(text: string): Promise<boolean>;
+  ask(text: string): Promise<boolean>;
+  confirm(): Promise<boolean>;
+  createTicket(input: TicketInput): Promise<boolean>;
+  updateTicket(ticketId: string, patch: TicketPatch): Promise<boolean>;
+  deleteTicket(ticketId: string): Promise<boolean>;
+  answerDecision(decisionId: string, option: string): Promise<boolean>;
+  saveBrainDoc(doc: BrainDocInput): Promise<boolean>;
+  deleteBrainDoc(path: string): Promise<boolean>;
+  /** Puts a release on record (who, what, when) as an "approval" event, e.g. a reviewed customer draft */
+  logApproval(text: string): Promise<boolean>;
+  /** Full join URL; throws (and sets actionError) when the server refuses */
+  invite(): Promise<string>;
 }
 
 const BuildContext = createContext<Build | null>(null);
@@ -31,147 +58,81 @@ export function useBuild(): Build {
   return build;
 }
 
-const base = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}`;
+const RETRY_MS = 3000;
+/** How long the message of a failed action stays visible */
+const ERROR_MS = 8000;
 
-async function post(projectId: string, action: string, body: unknown): Promise<BuildState> {
-  const res = await fetch(`${base(projectId)}/${action}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => null)) as (BuildState & { error?: string }) | null;
-  if (!res.ok || !data) throw new Error(data?.error ?? "Der Server ist nicht erreichbar.");
-  return data;
-}
+type ActionKind = "action" | "upload";
 
-function slug(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "notiz"
-  );
-}
-
-/** Ids of everything mirrored from the server start with this, so local entries stay untouched. */
-const MIRROR = "b-";
-
-function eventToLog(e: BuildEvent, state: BuildState): LogEntry {
-  const agent = state.team.find((a) => a.id === e.from);
-  const who = agent?.name ?? (e.from === "system" ? "System" : e.from);
-  const entry: LogEntry = {
-    id: MIRROR + e.id,
-    at: e.at,
-    who,
-    text: e.kind === "feedback" ? `Anmerkung von ${who}: ${e.text}` : e.text,
-    kind: e.kind === "feedback" ? "antwort" : e.kind === "confirm" ? "freigabe" : "agent",
-  };
-  if (agent && e.to) {
-    entry.from = e.from;
-    entry.to = e.to === "team" ? "human" : e.to;
-  }
-  return entry;
-}
-
-/** Puts the server's build into the local project: team, tasks as tickets, conversation as log, notes as brain docs. */
-export function mirrorBuild(p: Project, state: BuildState, brain: BrainFile[]): Project {
-  if (state.iteration === 0) return p;
-
-  const agents: Agent[] = state.team.map((a) => ({
-    id: a.id,
-    role: a.role,
-    name: a.name,
-    avatar: a.avatar ?? p.agents.find((x) => x.id === a.id)?.avatar,
-    status: a.status === "working" ? "working" : "idle",
-    step: a.step,
-    ticketId: state.tasks.find((t) => t.agentId === a.id && t.status === "doing")?.id,
-    files: a.status === "working" && a.role !== "pm" ? (state.site?.files ?? []) : [],
-  }));
-
-  const built: Ticket[] = state.tasks.map((t) => ({
-    id: MIRROR + t.id,
-    key: t.key,
-    title: t.title,
-    description: `Iteration ${t.iteration}`,
-    role: t.role,
-    priority: "mittel",
-    // Finished work of the current version waits for the people's approval.
-    status: t.status === "todo" ? "backlog" : t.status === "doing" ? "doing" : state.phase === "approved" || t.iteration < state.iteration ? "done" : "review",
-    assignee: { kind: "agent", id: t.agentId },
-    createdBy: "pm",
-    dependsOn: [],
-  }));
-  const tickets = [...p.tickets.filter((t) => t.createdBy === "user"), ...built];
-  const ticketIds = new Set(tickets.map((t) => t.id));
-
-  const docs: BrainDoc[] = brain.map((b) => ({ id: MIRROR + b.path, title: b.title, content: b.content, path: `agenten/${b.path}` }));
-
-  return {
-    ...p,
-    agents: agents.map((a) => ({ ...a, ticketId: a.ticketId ? MIRROR + a.ticketId : undefined })),
-    tickets,
-    questions: p.questions.filter((q) => ticketIds.has(q.ticketId)),
-    log: [...p.log.filter((e) => !e.id.startsWith(MIRROR)), ...state.events.map((e) => eventToLog(e, state))],
-    brain: [...p.brain.filter((d) => !d.id.startsWith(MIRROR)), ...docs],
-  };
-}
-
-interface ProviderProps {
-  project: Project;
-  update: (fn: (p: Project) => Project) => void;
-  me: string;
-  children: ReactNode;
-}
-
-export function BuildProvider({ project, update, me, children }: ProviderProps) {
+export function BuildProvider({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const { user } = useStore();
+  const me = user?.name ?? "Gast";
+  const meId = user?.id ?? "";
   const [status, setStatus] = useState<BuildStatus>("connecting");
   const [state, setState] = useState<BuildState | null>(null);
   const [brain, setBrain] = useState<BrainFile[]>([]);
+  const [access, setAccess] = useState<BuildAccess>("ok");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<Record<ActionKind, number>>({ action: 0, upload: 0 });
 
-  const projectRef = useRef(project);
-  projectRef.current = project;
-  const updateRef = useRef(update);
-  updateRef.current = update;
-  const id = project.id;
-
-  // Connect: tell the server who this project is (first laptop wins), then follow its state.
+  // Connect: load the state (this also tells 403/404 apart), fetch a single-use stream ticket, then follow
+  // the stream. Every reconnect starts over here: the ticket in the old URL is spent, so the browser's own
+  // EventSource retry could never succeed.
   useEffect(() => {
     let disposed = false;
     let source: EventSource | null = null;
     let retry: number | undefined;
     setState(null);
     setBrain([]);
+    setAccess("ok");
     setStatus("connecting");
 
+    const again = () => {
+      if (!disposed) retry = window.setTimeout(() => void connect(), RETRY_MS);
+    };
+
     const connect = async () => {
-      const p = projectRef.current;
-      const init: BuildInit = {
-        name: p.name,
-        client: p.client,
-        description: p.description,
-        team: p.agents.map((a) => ({ id: a.id, role: a.role, name: a.name, avatar: a.avatar })),
-      };
       try {
-        const first = await post(id, "init", init);
+        const first = await api.state(projectId);
         if (disposed) return;
         setState(first);
-        source = new EventSource(`${base(id)}/stream?name=${encodeURIComponent(me)}`);
-        source.onopen = () => setStatus("online");
-        source.onmessage = (ev) => setState(JSON.parse(String(ev.data)) as BuildState);
-        source.onerror = () => {
-          setStatus("offline");
-          // The browser reconnects by itself unless the stream was refused; then start over.
-          if (source?.readyState === EventSource.CLOSED && !disposed) retry = window.setTimeout(() => void connect(), 3000);
-        };
+      } catch (err) {
+        if (disposed) return;
+        setStatus("offline");
+        if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+          setAccess(err.status === 403 ? "forbidden" : "missing");
+          return;
+        }
+        if (err instanceof ApiError && err.status === 401) return; // the store logs out
+        again();
+        return;
+      }
+      let ticket: string;
+      try {
+        ticket = (await api.streamTicket(projectId)).ticket;
       } catch {
         if (disposed) return;
         setStatus("offline");
-        retry = window.setTimeout(() => void connect(), 3000);
+        again(); // 401/403/404 show up in the state request of the next attempt
+        return;
       }
+      if (disposed) return;
+      source = new EventSource(streamUrl(projectId, ticket));
+      source.onopen = () => setStatus("online");
+      source.onmessage = (ev) => {
+        try {
+          setState(JSON.parse(String(ev.data)) as BuildState);
+          setStatus("online");
+        } catch {
+          // ignore a malformed message, the next one carries the full state again
+        }
+      };
+      source.onerror = () => {
+        setStatus("offline");
+        source?.close();
+        source = null;
+        again();
+      };
     };
     void connect();
 
@@ -180,96 +141,230 @@ export function BuildProvider({ project, update, me, children }: ProviderProps) 
       window.clearTimeout(retry);
       source?.close();
     };
-  }, [id, me]);
+  }, [projectId]);
 
-  // Knowledge base: fetch again whenever the agents wrote a note.
-  const brainKey = state?.brain.map((b) => b.path).join("|") ?? "";
+  const reloadBrain = useCallback(async () => {
+    try {
+      setBrain(await api.brain(projectId));
+    } catch {
+      // keep the last known documents; the next state change tries again
+    }
+  }, [projectId]);
+
+  // Knowledge base: fetch again whenever the index changes.
+  const brainKey = state ? brainIndexKey(state) : null;
   useEffect(() => {
-    if (!brainKey) return;
+    if (brainKey === null) return;
     let stale = false;
-    fetch(`${base(id)}/brain`)
-      .then((r) => (r.ok ? (r.json() as Promise<BrainFile[]>) : []))
+    api
+      .brain(projectId)
       .then((docs) => !stale && setBrain(docs))
       .catch(() => undefined);
     return () => {
       stale = true;
     };
-  }, [id, brainKey]);
+  }, [projectId, brainKey]);
 
+  // The error message belongs to the moment it happened: drop it after a while and when the phase moves on.
   useEffect(() => {
-    if (state && state.projectId === id) updateRef.current((p) => mirrorBuild(p, state, brain));
-  }, [state, brain, id]);
+    if (!actionError) return;
+    const timer = window.setTimeout(() => setActionError(null), ERROR_MS);
+    return () => window.clearTimeout(timer);
+  }, [actionError]);
+  const phase = state?.phase;
+  useEffect(() => setActionError(null), [phase]);
 
-  const act = useCallback(async (run: () => Promise<unknown>) => {
-    setBusy(true);
+  /** Runs one action; the answer is the new state, shown right away (the stream follows). */
+  const act = useCallback(async (run: () => Promise<BuildState>, kind: ActionKind = "action"): Promise<boolean> => {
+    setRunning((r) => ({ ...r, [kind]: r[kind] + 1 }));
     setActionError(null);
     try {
-      await run();
+      setState(await run());
+      return true;
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err));
+      setActionError(errorMessage(err));
+      return false;
     } finally {
-      setBusy(false);
+      setRunning((r) => ({ ...r, [kind]: r[kind] - 1 }));
     }
   }, []);
+
+  // Stable, so a dialog can ask for the link once when it opens and not on every stream message.
+  const invite = useCallback(async () => {
+    try {
+      return joinUrl((await api.invite(projectId)).token);
+    } catch (err) {
+      setActionError(errorMessage(err));
+      throw err;
+    }
+  }, [projectId]);
 
   const build = useMemo<Build>(
     () => ({
       status,
       state,
-      actionError,
-      busy,
+      brain,
       me,
-      upload: (file) => act(async () => post(id, "uploads", { by: me, name: file.name, content: await file.text() })),
-      start: () =>
+      meId,
+      busy: running.action > 0,
+      uploading: running.upload > 0,
+      actionError,
+      access,
+      upload: (file) => act(async () => api.upload(projectId, { name: file.name, content: await file.text() }), "upload"),
+      start: () => act(() => api.start(projectId)),
+      sendFeedback: (text) => act(() => api.feedback(projectId, text)),
+      ask: (text) => act(() => api.question(projectId, text)),
+      confirm: () => act(() => api.confirm(projectId)),
+      createTicket: (input) => act(() => api.createTicket(projectId, input)),
+      updateTicket: (ticketId, patch) => act(() => api.updateTicket(projectId, ticketId, patch)),
+      deleteTicket: (ticketId) => act(() => api.deleteTicket(projectId, ticketId)),
+      answerDecision: (decisionId, option) => act(() => api.answerDecision(projectId, decisionId, option)),
+      saveBrainDoc: (doc) =>
         act(async () => {
-          // What is already in the local Second Brain goes along as source material.
-          const known = new Set(state?.uploads.map((u) => u.name));
-          for (const doc of projectRef.current.brain) {
-            if (doc.id.startsWith(MIRROR) || !doc.content.trim()) continue;
-            const name = `${slug(doc.title)}.md`;
-            if (known.has(name)) continue;
-            known.add(name);
-            await post(id, "uploads", { by: me, name, content: `# ${doc.title}\n\n${doc.content}`.slice(0, 380_000) });
-          }
-          await post(id, "start", { by: me });
+          const next = await api.saveBrainDoc(projectId, doc);
+          // Same path keeps the index unchanged, so fetch the new content explicitly.
+          void reloadBrain();
+          return next;
         }),
-      sendFeedback: (text) => act(() => post(id, "feedback", { by: me, text })),
-      ask: (text) => act(() => post(id, "questions", { by: me, text })),
-      confirm: () => act(() => post(id, "confirm", { by: me })),
+      deleteBrainDoc: (path) => act(() => api.deleteBrainDoc(projectId, path)),
+      logApproval: (text) => act(() => api.approval(projectId, text)),
+      invite,
     }),
-    [status, state, actionError, busy, act, id, me],
+    [status, state, brain, me, meId, running, actionError, access, act, projectId, reloadBrain, invite],
   );
 
   return <BuildContext.Provider value={build}>{children}</BuildContext.Provider>;
 }
 
-/** The server drives agents and tickets once a build has started; the local simulation then stays off. */
-export function isServerDriven(build: Build): boolean {
-  return (build.state?.iteration ?? 0) > 0;
+/**
+ * Changes whenever a knowledge document is added, renamed, edited, re-uploaded or removed: updatedAt
+ * moves on every content change, also one made by another member under the same path.
+ */
+export function brainIndexKey(state: Pick<BuildState, "brain">): string {
+  return state.brain.map((b) => `${b.path}\u0000${b.title}\u0000${b.updatedAt ?? ""}`).join("\u0001");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Projection of the server state onto the view model used by the workspace tabs
+
+const MEMBER_COLORS = ["#6e56cf", "#0090ff", "#e5484d", "#30a46c", "#f76b15", "#d6409f", "#12a594", "#8e4ec6"];
+
+/** Stable colour per person, the same on every laptop. */
+export function memberColor(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return MEMBER_COLORS[h % MEMBER_COLORS.length]!;
+}
+
+function agentStatus(status: BuildAgent["status"]): AgentStatus {
+  return status === "working" ? "working" : status === "waiting" ? "waiting" : "idle";
+}
+
+/** Log category of a server event; `names` holds the agent ids, so anything else from a non-system sender is a person. */
+function logKind(e: BuildEvent, names: Map<string, string>): LogEntry["kind"] {
+  if (e.kind === "feedback" || e.kind === "decision") return "antwort";
+  if (e.kind === "confirm" || e.kind === "approval") return "freigabe";
+  // A person created, changed or (re)assigned a ticket.
+  if (e.kind === "task" && e.from !== "system" && !names.has(e.from)) return "zuweisung";
+  return "agent";
+}
+
+function eventToLog(e: BuildEvent, names: Map<string, string>): LogEntry {
+  const agentName = names.get(e.from);
+  const entry: LogEntry = {
+    id: e.id,
+    at: e.at,
+    who: agentName ?? (e.from === "system" ? "System" : e.from),
+    text: e.text,
+    kind: logKind(e, names),
+    event: e.kind,
+  };
+  if (e.ticketId) entry.ticketId = e.ticketId;
+  if (agentName && e.to) {
+    entry.from = e.from;
+    entry.to = e.to === "team" ? "human" : e.to;
+  }
+  return entry;
 }
 
 /**
- * A project that exists on the server but not on this laptop yet (someone shared the link):
- * builds the local entry from the server state. Returns null if the server does not know it either.
+ * The `Project` the workspace tabs render: everything from the server state (same ids as on the
+ * server), plus the parts only this browser keeps. Pure, so it can run on every state change.
  */
-export async function fetchSharedProject(projectId: string): Promise<Project | null> {
-  const res = await fetch(`${base(projectId)}/state`);
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("Der Server ist nicht erreichbar.");
-  const state = (await res.json()) as BuildState;
+export function toProject(state: BuildState, brain: BrainFile[], local: LocalProject): Project {
+  const names = new Map(state.team.map((a) => [a.id, a.name]));
+  const content = new Map(brain.map((b) => [b.path, b.content]));
+  const present = new Set(state.present);
+
+  const agents: Agent[] = state.team.map((a) => ({
+    id: a.id,
+    role: a.role,
+    name: a.name,
+    avatar: a.avatar,
+    status: agentStatus(a.status),
+    ticketId: a.ticketId,
+    step: a.step,
+    files: a.files ?? [],
+  }));
+
+  const tickets: Ticket[] = state.tasks.map((t) => ({
+    id: t.id,
+    key: t.key,
+    title: t.title,
+    description: t.description,
+    role: t.role,
+    priority: t.priority,
+    status: t.status,
+    assignee: t.agentId ? { kind: "agent", id: t.agentId } : undefined,
+    createdBy: t.createdBy,
+    dependsOn: t.dependsOn,
+    report: t.report,
+    iteration: t.iteration,
+  }));
+
+  const questions: Question[] = state.decisions.map((d) => ({
+    id: d.id,
+    ticketId: d.ticketId ?? "",
+    agentId: d.agentId,
+    text: d.text,
+    options: d.options,
+    answer: d.answer,
+  }));
+
+  const docs: BrainDoc[] = state.brain.map((b) => ({
+    id: b.path,
+    title: b.title,
+    content: content.get(b.path) ?? "",
+    path: b.path,
+    kind: b.kind,
+    decision: b.kind === "decision",
+    // Origin comes from the server, so every member sees the same.
+    source: b.source,
+  }));
+
+  const members: Member[] = state.members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    color: memberColor(m.name),
+    avatar: m.avatar,
+    role: m.role,
+    online: present.has(m.id),
+  }));
+
   return {
     id: state.projectId,
     name: state.name,
     client: state.client,
     description: state.description,
-    createdAt: Date.now(),
-    sources: [],
-    brain: [],
-    agents: state.team.map((a) => ({ id: a.id, role: a.role, name: a.name, avatar: a.avatar, status: "idle", files: [] })),
-    members: [],
-    tickets: [],
-    questions: [],
-    log: [],
-    customer: [],
+    createdAt: state.createdAt,
+    brain: docs,
+    agents,
+    members,
+    tickets,
+    questions,
+    log: state.events.map((e) => eventToLog(e, names)),
+    customer: local.customer,
+    customerContacts: local.customerContacts,
+    demo: local.demo,
   };
 }

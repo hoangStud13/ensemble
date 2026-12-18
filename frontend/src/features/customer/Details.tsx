@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Channel, ConversationEntry, Offer } from "../../demo/customer";
 import type { CustomerMessage } from "../../lib/types";
-import { logEntry } from "../../lib/store";
+import { useBuild } from "../../lib/build";
 import type { TabProps } from "../../pages/WorkspacePage";
 import { Markdown } from "../brain/markdown";
 import { Avatar } from "./CustomerProfile";
@@ -31,22 +31,33 @@ function Draft({request, update, me}: Reviewer & {request: CustomerMessage}) {
   const [scope,setScope] = useState(!!request.review);
   const [cost,setCost] = useState(!!request.review);
   const [feedback, setFeedback] = useState("");
+  const [saving, setSaving] = useState(false);
   const draft = useRef<HTMLParagraphElement>(null);
+  const { logApproval } = useBuild();
 
-  function check(nextScope: boolean, nextCost: boolean) {
+  async function check(nextScope: boolean, nextCost: boolean) {
     setScope(nextScope);
     setCost(nextCost);
     setFeedback("");
     const checked = nextScope && nextCost;
     if (checked === !!request.review) return;
-    const review = checked ? {by: me, at: Date.now()} : undefined;
-    const action = checked ? "hat Umfang und Kosten geprüft" : "hat die Prüfung zurückgenommen";
-    const event = logEntry(me, `${action} · Antwortentwurf für ${request.from} · ${request.text}`, "kunde");
-    update((p) => ({
-      ...p,
-      customer: p.customer.map((m) => m.id === request.id ? {...m, review} : m),
-      log: [...p.log, event],
-    }));
+    const setReview = (review: CustomerMessage["review"]) =>
+      update((p) => ({...p, customer: p.customer.map((m) => m.id === request.id ? {...m, review} : m)}));
+    if (!checked) {
+      setReview(undefined);
+      return;
+    }
+    // The sign-off is a release (who, what, when): it goes on record on the server for everyone first,
+    // and only counts here once the server took it.
+    setSaving(true);
+    const ok = await logApproval(`Umfang und Kosten geprüft · Antwortentwurf für ${request.from} · ${request.text}`);
+    setSaving(false);
+    if (ok) {
+      setReview({by: me, at: Date.now()});
+    } else {
+      setCost(false);
+      setFeedback("Die Freigabe konnte nicht protokolliert werden. Bitte erneut versuchen.");
+    }
   }
 
   async function copy() {
@@ -72,8 +83,8 @@ function Draft({request, update, me}: Reviewer & {request: CustomerMessage}) {
     <p ref={draft}>{request.draft}</p>
     {!request.sentAt && <>
       <div className="checklist" role="group" aria-label="Persönliche Prüfung vor dem Versand">
-        <label><input type="checkbox" checked={scope} onChange={(e) => check(e.target.checked,cost)} />Umfang geprüft</label>
-        <label><input type="checkbox" checked={cost} onChange={(e) => check(scope,e.target.checked)} />Kosten geprüft</label>
+        <label><input type="checkbox" checked={scope} disabled={saving} onChange={(e) => void check(e.target.checked,cost)} />Umfang geprüft</label>
+        <label><input type="checkbox" checked={cost} disabled={saving} onChange={(e) => void check(scope,e.target.checked)} />Kosten geprüft</label>
         <button className="outline" disabled={!request.review} onClick={copy}><Glyph name="copy" />Entwurf kopieren</button>
       </div>
       <small className="caption">{request.review
