@@ -4,6 +4,7 @@
 //   package.json   "start": "node server.js", no dependencies, so EB has nothing to install
 //   .platform/     nginx config for the WebSocket
 // Usage: npm run bundle:eb (from the repo root)
+//        node deploy/elasticbeanstalk/bundle.mjs --no-zip   (CI: CodePipeline zips dist/eb itself)
 
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -49,6 +50,11 @@ writeFileSync(
   JSON.stringify({ name: "ensemble", private: true, scripts: { start: "node server.js" } }, null, 2),
 );
 cpSync(join(here, ".platform"), join(out, ".platform"), { recursive: true });
+
+if (process.argv.includes("--no-zip")) {
+  console.log(`\nDone: ${out}`);
+  process.exit(0);
+}
 
 console.log("4/4 zip");
 const entries = ["server.js", "package.json", "public", ".platform"];

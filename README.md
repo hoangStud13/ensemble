@@ -24,24 +24,13 @@ Andere im selben Netzwerk erreichen die Seite über die Network-URL, die Vite au
 
 ## Deploy auf Elastic Beanstalk
 
-```bash
-npm run bundle:eb      # erzeugt dist/ensemble-eb.zip
-```
+Jeder Push auf `main` wird automatisch deployt: GitHub → CodePipeline → CodeBuild (`buildspec.yml`) → Elastic Beanstalk.
+Einrichtung Schritt für Schritt, inklusive HTTPS: [deploy/elasticbeanstalk/SETUP.md](deploy/elasticbeanstalk/SETUP.md).
 
-Erstes Mal in der AWS-Konsole → Elastic Beanstalk → **Create environment**:
-
-1. Web server environment, Platform **Node.js 22** (Amazon Linux 2023)
-2. Application code: **Upload your code** → `dist/ensemble-eb.zip`
-3. Presets: **Single instance** (genau eine Instanz, siehe unten)
-
-Jede weitere Version: Environment → **Upload and deploy** → neue Zip-Datei.
-Mit der EB CLI geht es auch: `deploy: artifact: dist/ensemble-eb.zip` in `.elasticbeanstalk/config.yml`, dann `eb deploy`.
+Manuell geht es auch: `npm run bundle:eb` erzeugt `dist/ensemble-eb.zip` zum Hochladen.
 
 **Wichtig:** Räume liegen im Arbeitsspeicher des Servers. Es muss genau **eine** Instanz laufen,
 sonst landen Leute desselben Raums auf verschiedenen Servern. Kein Auto-Scaling aktivieren.
-
-HTTPS: Die EB-Adresse (`*.elasticbeanstalk.com`) läuft über HTTP. Für HTTPS eine CloudFront-Distribution
-mit der EB-Umgebung als Origin davorsetzen (CloudFront unterstützt WebSockets).
 
 ## Struktur
 

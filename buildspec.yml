@@ -1,0 +1,27 @@
+# AWS CodeBuild: builds the Elastic Beanstalk bundle on every push to main.
+# CodePipeline zips the artifact (dist/eb) and hands it to the Elastic Beanstalk deploy stage.
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - npm ci --prefix backend
+      - npm ci --prefix frontend
+  pre_build:
+    commands:
+      - npm run typecheck
+  build:
+    commands:
+      - node deploy/elasticbeanstalk/bundle.mjs --no-zip
+
+artifacts:
+  base-directory: dist/eb
+  files:
+    - "**/*"
+    - ".platform/**/*"
+
+cache:
+  paths:
+    - /root/.npm/**/*
