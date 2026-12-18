@@ -72,16 +72,6 @@
   content: "✓ ";
 }
 
-.bbar__mode {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .bbar__error {
   flex-basis: 100%;
   margin: 0;

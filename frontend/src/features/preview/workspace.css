@@ -1426,3 +1426,18 @@ button.ws-nav__layer--picked {
   color: var(--ws-blue);
   font-weight: 600;
 }
+
+/* Right column: the heading of a foldable section is the largest text in it; its content is smaller. */
+.ws-side__fold {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ws-side__sec--col > :not(.ws-side__fold) {
+  font-size: 13px;
+}
+
+.ws-side__sec--col > .ws-side__title {
+  font-size: 13px;
+  font-weight: 600;
+}

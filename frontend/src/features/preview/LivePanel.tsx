@@ -93,7 +93,7 @@ export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Rev
       </div>
 
       {selection && (
-        <SideSection title={<span className="ws-label">Ausgewählt</span>}>
+        <SideSection title="Ausgewählt">
           <p className="ws-side__title ws-side__title--tight">{selection.label}</p>
           <p className="ws-hint">{[selection.page, selection.section].filter(Boolean).join(" › ")}</p>
           <p className="ws-hint">{open ? "Eine Anmerkung bezieht sich jetzt auf dieses Element." : "Anmerkungen dazu sind möglich, sobald das Team fertig ist."}</p>
@@ -103,7 +103,7 @@ export function LivePanel({ reveal, selection, onClearSelection }: { reveal: Rev
         </SideSection>
       )}
 
-      <SideSection title={<span className="ws-label">Status</span>}>
+      <SideSection title="Status">
         <p className="ws-side__title">
           {PHASE_TITLE[phase]}
           {state && state.iteration > 0 ? ` · Version ${state.iteration}` : ""}

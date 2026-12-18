@@ -106,9 +106,6 @@ export function BuildBar({ projectId }: { projectId: string }) {
 
       {state.phase === "approved" && <span className="bbar__text">Version {state.iteration} wurde von allen bestätigt und ist freigegeben.</span>}
 
-      <span className="bbar__mode" title={state.ai === "live" ? "Die Agenten nutzen den KI-Endpunkt." : "Kein KI-Schlüssel gesetzt: eingebauter Demo-Lauf."}>
-        {state.aiLabel}
-      </span>
 
       {(actionError ?? state.error) && <p className="bbar__error">{actionError ?? state.error}</p>}
     </div>
