@@ -1,30 +1,26 @@
 import type { WebSocket } from "ws";
-import type { PeerInfo, ServerMessage } from "../../../shared/protocol";
+import type { CommentInfo, PeerInfo, ServerMessage, View } from "../../../shared/protocol";
 import { config } from "../config/env";
 
-// One color and name per slot, so the five people in a room never share a color.
-const SLOT_STYLES = [
-  { name: "Gast 1", color: "#e5484d" },
-  { name: "Gast 2", color: "#3e63dd" },
-  { name: "Gast 3", color: "#30a46c" },
-  { name: "Gast 4", color: "#f76b15" },
-  { name: "Gast 5", color: "#8e4ec6" },
-  { name: "Gast 6", color: "#12a594" },
-  { name: "Gast 7", color: "#d6409f" },
-  { name: "Gast 8", color: "#ffb224" },
-];
+// One color per slot, so the people in a room never share a color.
+const SLOT_COLORS = ["#f76b15", "#3e63dd", "#30a46c", "#d6409f", "#8e4ec6", "#12a594", "#e5484d", "#ffb224"];
+
+/** Comments are kept in memory per room, newest last; the oldest drop out beyond this. */
+const MAX_COMMENTS = 200;
 
 export interface Client {
   ws: WebSocket;
   peer: PeerInfo;
   alive: boolean;
   lastCursorAt: number;
+  lastCommentAt: number;
 }
 
 let nextId = 1;
 
 export class Room {
   private readonly slots: (Client | null)[];
+  private readonly comments: CommentInfo[] = [];
 
   constructor(public readonly id: string, capacity: number) {
     this.slots = new Array(capacity).fill(null);
@@ -39,16 +35,24 @@ export class Room {
   }
 
   /** Returns the new client, or null when the room is full. */
-  join(ws: WebSocket): Client | null {
+  join(ws: WebSocket, name: string | null): Client | null {
     const slot = this.slots.indexOf(null);
     if (slot === -1) return null;
 
-    const style = SLOT_STYLES[slot % SLOT_STYLES.length];
     const client: Client = {
       ws,
-      peer: { id: String(nextId++), name: style.name, color: style.color, x: null, y: null },
+      peer: {
+        id: String(nextId++),
+        name: name ?? `Gast ${slot + 1}`,
+        color: SLOT_COLORS[slot % SLOT_COLORS.length],
+        x: null,
+        y: null,
+        view: "frontend",
+        area: null,
+      },
       alive: true,
       lastCursorAt: 0,
+      lastCommentAt: 0,
     };
     this.slots[slot] = client;
 
@@ -56,6 +60,7 @@ export class Room {
       t: "welcome",
       self: client.peer,
       peers: this.clients().filter((c) => c !== client).map((c) => c.peer),
+      comments: this.comments,
       max: this.capacity,
     });
     this.broadcast({ t: "join", peer: client.peer }, client);
@@ -82,6 +87,34 @@ export class Room {
     client.peer.x = null;
     client.peer.y = null;
     this.broadcast({ t: "hide", id: client.peer.id }, client);
+  }
+
+  focus(client: Client, view: View, area: string | null): void {
+    if (client.peer.view === view && client.peer.area === area) return;
+    client.peer.view = view;
+    client.peer.area = area;
+    this.broadcast({ t: "focus", id: client.peer.id, view, area }, client);
+  }
+
+  addComment(client: Client, view: View, area: string, text: string): void {
+    const now = Date.now();
+    if (now - client.lastCommentAt < config.minCommentIntervalMs) return;
+    client.lastCommentAt = now;
+
+    const comment: CommentInfo = {
+      id: `${client.peer.id}-${now}`,
+      view,
+      area,
+      authorId: client.peer.id,
+      authorName: client.peer.name,
+      color: client.peer.color,
+      text,
+      at: now,
+    };
+    this.comments.push(comment);
+    if (this.comments.length > MAX_COMMENTS) this.comments.shift();
+    // The author gets it too: that is the confirmation it was stored.
+    this.broadcast({ t: "comment", comment });
   }
 
   clients(): Client[] {
@@ -117,7 +150,7 @@ export class RoomRegistry {
     return room;
   }
 
-  /** Drops the room once its last client has left. */
+  /** Drops the room once its last client has left; its comments go with it. */
   release(room: Room): void {
     if (room.size === 0) this.rooms.delete(room.id);
   }
