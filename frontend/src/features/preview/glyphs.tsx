@@ -85,6 +85,47 @@ export const Glyph = {
       <path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" />
     </Svg>
   ),
+  Frame: () => (
+    <Svg>
+      <path d="M7 3v18M17 3v18M3 7h18M3 17h18" />
+    </Svg>
+  ),
+  Text: () => (
+    <Svg>
+      <path d="M5 5h14M12 5v14" />
+    </Svg>
+  ),
+  Note: () => (
+    <Svg>
+      <path d="M4 4h16v10l-6 6H4z" />
+      <path d="M14 20v-6h6" />
+    </Svg>
+  ),
+  AddNode: () => (
+    <Svg>
+      <rect x="3" y="6" width="18" height="12" rx="3" />
+      <path d="M12 9v6M9 12h6" />
+    </Svg>
+  ),
+  Connect: () => (
+    <Svg>
+      <circle cx="5" cy="12" r="2" />
+      <circle cx="19" cy="12" r="2" />
+      <path d="M7 12h10" />
+    </Svg>
+  ),
+  Cursor: ({ color }: { color: string }) => (
+    <svg width="20" height="22" viewBox="0 0 20 22" style={{ display: "block", fill: color, stroke: "#fff", strokeWidth: 1.5 }}>
+      <path d="M2 1.5v16.2l4.6-4.3 3 6.9 2.9-1.3-3-6.8h6.3z" />
+    </svg>
+  ),
+  Logo: () => (
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+      <circle cx="9" cy="9" r="6" fill="#F76B15" />
+      <circle cx="17" cy="9" r="6" fill="#3E63DD" opacity="0.9" />
+      <circle cx="13" cy="17" r="6" fill="#B8F26B" opacity="0.9" />
+    </svg>
+  ),
   Page: () => (
     <Svg size={16}>
       <path d="M6 3h8l4 4v14H6z" />

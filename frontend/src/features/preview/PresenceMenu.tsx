@@ -1,42 +1,32 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { PeerInfo, View } from "../../../../shared/protocol";
-import { Icon } from "../../components/Icon";
-import { initials } from "../../components/Topbar";
-import { inkOn } from "../../lib/color";
-import { AGENT_STATUS, ROLES } from "../../lib/roles";
-import type { Agent } from "../../lib/types";
-import type { Presence } from "../presence/usePresence";
-import { ELEMENT_LABEL } from "./BookingDemo";
-import { NODE_LABEL, ROLE_NODE } from "./flow";
 import { Glyph } from "./glyphs";
-import { ROLE_ELEMENT, VIEW_LABEL, areaLabel } from "./labels";
+import { ONLINE, PEOPLE, PRESENCE, ROOM_MAX, type Person } from "./mock";
 
-const STATUS_TEXT = { connecting: "Verbinde…", online: "live", full: "Raum voll", offline: "Offline" } as const;
+export type View = "frontend" | "backend";
 
-interface Props {
-  presence: Presence;
-  me: string;
-  view: View;
-  agents: Agent[];
-  onShowView: (view: View) => void;
-}
-
-function Avatar({ p, size }: { p: PeerInfo; size?: number }) {
+export function Avatar({ p, size, ring }: { p: Person; size: number; ring?: string }) {
   return (
     <span
-      className="pv-av"
-      style={{ background: p.color, color: inkOn(p.color), ...(size ? { width: size, height: size } : {}) }}
+      className="ws-av"
+      style={{
+        width: size,
+        height: size,
+        background: p.color,
+        color: p.ink,
+        fontSize: p.initials.length > 1 ? Math.max(10, size * 0.36) : Math.max(10, size * 0.42),
+        ...(ring ? { border: `2px solid ${ring}` } : {}),
+      }}
     >
-      {initials(p.name)}
+      {p.initials}
     </span>
   );
 }
 
-/** Top-right presence button. Who works on what is only shown after a click (F03, F05). */
-export function PresenceMenu({ presence, me, view, agents, onShowView }: Props) {
-  const [open, setOpen] = useState(false);
+/** Top-right presence button of the frontend view with the "Wer arbeitet woran" list. */
+export function PresenceMenu({ onShowView }: { onShowView: (view: View) => void }) {
+  // Open at first, as in the design.
+  const [open, setOpen] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { status, self, peers, max, myArea } = presence;
 
   useEffect(() => {
     if (!open) return;
@@ -54,102 +44,55 @@ export function PresenceMenu({ presence, me, view, agents, onShowView }: Props) 
     };
   }, [open]);
 
-  const selfInfo: PeerInfo | null = self ? { ...self, view, area: myArea } : null;
-  const humans = selfInfo ? [selfInfo, ...peers] : [];
-  const busy = agents.filter((a) => a.status !== "idle");
-
   return (
-    <div className="pmenu" ref={rootRef}>
+    <div className="ws-pmenu" ref={rootRef}>
       <button
         type="button"
-        className="pmenu__btn"
+        className="ws-pmenu__btn"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={`Wer arbeitet woran, ${humans.length} von ${max} online`}
+        aria-label={`Wer arbeitet woran, ${ONLINE.length} von ${ROOM_MAX} online`}
       >
-        <span className="pmenu__avs">
-          {humans.length === 0 ? (
-            <span className="pv-av pv-av--me">{initials(me)}</span>
-          ) : (
-            humans.slice(0, 5).map((p) => <Avatar key={p.id} p={p} />)
-          )}
+        <span className="ws-pmenu__avs">
+          {ONLINE.map((id) => (
+            <Avatar key={id} p={PEOPLE[id]} size={28} ring="var(--ws-chip)" />
+          ))}
         </span>
-        <span className={`pmenu__live pmenu__live--${status}`}>
-          <span className="pmenu__dot" />
-          {status === "online" ? `${humans.length}/${max} live` : STATUS_TEXT[status]}
+        <span className="ws-pmenu__live">
+          <span className="ws-dot" />
+          {ONLINE.length}/{ROOM_MAX} live
         </span>
-        <Glyph.Chevron open={open} />
+        <span className={`ws-chevron ${open ? "ws-chevron--open" : ""}`}>
+          <Glyph.Chevron open={false} />
+        </span>
       </button>
 
       {open && (
-        <div className="pmenu__pop" role="region" aria-label="Wer arbeitet woran">
-          <p className="pv-label">Wer arbeitet woran</p>
-          {humans.length === 0 && (
-            <p className="pmenu__empty">
-              {status === "full" ? `Raum voll – maximal ${max} Personen.` : "Keine Verbindung zum Live-Raum."}
-            </p>
-          )}
-          {humans.map((p) => {
-            const isSelf = p.id === self?.id;
-            const where = areaLabel(p.view, p.area);
-            const doing =
-              p.view === view
-                ? where
-                  ? `${isSelf ? "siehst" : "bearbeitet"} ${where}`
-                  : "schaut sich um"
-                : `${VIEW_LABEL[p.view]}${where ? ` · ${where}` : ""}`;
+        <div className="ws-pmenu__pop" role="region" aria-label="Wer arbeitet woran">
+          <p className="ws-label">Wer arbeitet woran</p>
+          {PRESENCE.map((row) => {
+            const p = PEOPLE[row.who];
             return (
               <div
-                key={p.id}
-                className={`pmenu__row ${isSelf ? "pmenu__row--self" : ""}`}
+                key={row.who}
+                className={`ws-pmenu__row ${row.highlight ? "ws-pmenu__row--on" : ""}`}
                 style={{ "--peer": p.color } as CSSProperties}
               >
                 <Avatar p={p} size={28} />
-                <span className="pmenu__text">
-                  <b>{isSelf ? "Du" : p.name}</b>
-                  <span>{doing}</span>
+                <span className="ws-pmenu__text">
+                  <b>{p.name}</b>
+                  <span>{row.doing}</span>
                 </span>
-                {p.view === view ? (
-                  <span className="pmenu__side">hier</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="pmenu__link"
-                    onClick={() => {
-                      onShowView(p.view);
-                      setOpen(false);
-                    }}
-                  >
+                {row.open ? (
+                  <button type="button" className="ws-link" onClick={() => onShowView(row.open!)}>
                     öffnen →
                   </button>
+                ) : (
+                  row.side && <span className="ws-pmenu__side">{row.side}</span>
                 )}
               </div>
             );
           })}
-
-          {busy.length > 0 && (
-            <>
-              <p className="pv-label pmenu__sub">Agenten</p>
-              {busy.map((a) => {
-                const node = ROLE_NODE[a.role];
-                const where = view === "backend" && node ? NODE_LABEL[node] : ELEMENT_LABEL[ROLE_ELEMENT[a.role]];
-                return (
-                  <div key={a.id} className="pmenu__row">
-                    <span className="pv-av pv-av--agent" style={{ background: ROLES[a.role].color }}>
-                      <Icon name={ROLES[a.role].icon} size={14} />
-                    </span>
-                    <span className="pmenu__text">
-                      <b>{a.name}</b>
-                      <span>
-                        {a.step ?? AGENT_STATUS[a.status]} · {where}
-                      </span>
-                    </span>
-                    <span className="pmenu__side">{AGENT_STATUS[a.status]}</span>
-                  </div>
-                );
-              })}
-            </>
-          )}
         </div>
       )}
     </div>
