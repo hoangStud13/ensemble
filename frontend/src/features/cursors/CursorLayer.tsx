@@ -1,0 +1,29 @@
+import { memo, type CSSProperties } from "react";
+import type { PeerInfo } from "../../../../shared/protocol";
+import "./cursors.css";
+
+interface Props {
+  peers: PeerInfo[];
+  bindCursor: (id: string, el: HTMLElement | null) => void;
+}
+
+/** Renders one element per remote peer; useCursorPresence moves them via transform. */
+export const CursorLayer = memo(function CursorLayer({ peers, bindCursor }: Props) {
+  return (
+    <div className="cursor-layer" aria-hidden="true">
+      {peers.map((peer) => (
+        <div
+          key={peer.id}
+          ref={(el) => bindCursor(peer.id, el)}
+          className="remote-cursor"
+          style={{ "--cursor-color": peer.color } as CSSProperties}
+        >
+          <svg width="20" height="22" viewBox="0 0 20 22">
+            <path d="M2 1.5v16.2l4.6-4.3 3 6.9 2.9-1.3-3-6.8h6.3z" />
+          </svg>
+          <span className="remote-cursor__label">{peer.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+});

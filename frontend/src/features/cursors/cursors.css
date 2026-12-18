@@ -1,0 +1,40 @@
+.cursor-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.remote-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 120ms ease-out;
+}
+
+.remote-cursor svg {
+  display: block;
+  fill: var(--cursor-color);
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.25));
+}
+
+.remote-cursor__label {
+  position: absolute;
+  top: 18px;
+  left: 14px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--cursor-color);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
